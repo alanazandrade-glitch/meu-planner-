@@ -714,6 +714,7 @@
       const [financeYear, setFinanceYear] = useState(() => getLocalDateISO().slice(0, 4));
       const [financeView, setFinanceView] = useState('mensal');
       const [healthTab, setHealthTab] = useState('acompanhamento');
+      const [healthSaveFeedback, setHealthSaveFeedback] = useState('');
       const [newWorkout, setNewWorkout] = useState('');
       const [editingWorkoutId, setEditingWorkoutId] = useState(null);
       const [editingExercise, setEditingExercise] = useState({ workoutId: null, index: null, value: '' });
@@ -734,6 +735,7 @@
       const [editingHabitId, setEditingHabitId] = useState(null);
       const [evolutionView, setEvolutionView] = useState('mensal');
       const [confirmReset, setConfirmReset] = useState(false);
+      const [confirmResetAreas, setConfirmResetAreas] = useState(false);
       const [importStatus, setImportStatus] = useState('');
       const [notifStatus, setNotifStatus] = useState('');
       const [cloudStatus, setCloudStatus] = useState('Conectando...');
@@ -5119,11 +5121,51 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                   <div className="card p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="font-serif-title font-bold text-base">Medidas detalhadas</h2>
-                      <div className="flex flex-wrap gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="px-3 py-1 rounded-full bg-sageSoft text-sage font-semibold">IMC: {imc}</span>
                         <span className="px-3 py-1 rounded-full bg-cream text-ink font-semibold">Rel. Cintura/Quadril: {rcq}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const entryDate = getLocalDateISO();
+                            const snapshot = {
+                              id: uid(),
+                              date: entryDate,
+                              savedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                              weight: h.weight ?? '',
+                              height: h.height ?? '',
+                              waist: h.waist ?? '',
+                              hip: h.hip ?? '',
+                              arm: h.arm ?? '',
+                              thigh: h.thigh ?? '',
+                              chest: h.chest ?? '',
+                              bodyFat: h.bodyFat ?? '',
+                              water: Number(h.water || 0),
+                              sleep: Number(h.sleep || 0),
+                              imc,
+                              rcq
+                            };
+                            const prevHistory = Array.isArray(h.healthHistory) ? h.healthHistory : [];
+                            const nextHistory = [snapshot, ...prevHistory].slice(0, 60);
+                            const prevFatHistory = Array.isArray(h.bodyFatHistory) ? h.bodyFatHistory : [];
+                            const nextFatHistory = h.bodyFat !== '' && !Number.isNaN(Number(h.bodyFat))
+                              ? [
+                                  ...prevFatHistory.filter((item) => item.date !== entryDate),
+                                  { date: entryDate, value: Number(h.bodyFat) }
+                                ].slice(-24)
+                              : prevFatHistory;
+                            updateHealth({ healthHistory: nextHistory, bodyFatHistory: nextFatHistory });
+                            setHealthSaveFeedback(`Medidas salvas em ${entryDate.split('-').reverse().join('/')} às ${snapshot.savedAt}.`);
+                          }}
+                          className="btn-sage py-1.5 px-4 text-xs"
+                        >
+                          Salvar medidas
+                        </button>
                       </div>
                     </div>
+                    {healthSaveFeedback && (
+                      <div className="text-xs text-sage font-medium">{healthSaveFeedback}</div>
+                    )}
                     <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
                       {[
                         ['weight', 'Peso (kg)'],
@@ -5161,7 +5203,58 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           />
                         </label>
                       ))}
+                    </div>
                   </div>
+
+                  {/* Histórico de registros de saúde */}
+                  <div className="card p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-serif-title font-bold text-base">Histórico de registros de saúde</h2>
+                        <p className="text-xs text-muted">Snapshots salvos das suas medidas, hidratação e sono.</p>
+                      </div>
+                      <span className="text-xs font-semibold px-3 py-1 rounded-full bg-sageSoft text-sage">
+                        {(h.healthHistory || []).length} registro(s)
+                      </span>
+                    </div>
+
+                    {(h.healthHistory || []).length === 0 ? (
+                      <div className="text-xs text-muted py-4 text-center">
+                        Nenhum registro salvo ainda. Clique em <strong>Salvar medidas</strong> acima para criar o primeiro snapshot.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {(h.healthHistory || []).map((rec) => (
+                          <div key={rec.id || `${rec.date}-${rec.savedAt}`} className="rounded-xl border border-borderSoft bg-cream/40 p-3.5 text-xs space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-ink">
+                                {String(rec.date || '').split('-').reverse().join('/')} {rec.savedAt ? `• ${rec.savedAt}` : ''}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateHealth({
+                                    healthHistory: (h.healthHistory || []).filter((item) => item.id !== rec.id)
+                                  })
+                                }
+                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                title="Excluir registro"
+                              >
+                                ×
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-muted">
+                              <span>Peso: <strong className="text-ink">{rec.weight !== '' ? `${rec.weight} kg` : '—'}</strong></span>
+                              <span>% Gordura: <strong className="text-sage">{rec.bodyFat !== '' ? `${rec.bodyFat}%` : '—'}</strong></span>
+                              <span>Cintura: <strong className="text-ink">{rec.waist !== '' ? `${rec.waist} cm` : '—'}</strong></span>
+                              <span>Quadril: <strong className="text-ink">{rec.hip !== '' ? `${rec.hip} cm` : '—'}</strong></span>
+                              <span>Água: <strong className="text-ink">{Number(rec.water || 0).toFixed(1)}L</strong></span>
+                              <span>Sono: <strong className="text-ink">{Number(rec.sleep || 0).toFixed(1)}h</strong></span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* 5 Fichas de treino lado a lado */}
@@ -6472,6 +6565,8 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     const steps = g.steps || [];
                     const isEditing = editingGoalId === g.id;
                     const stepInput = newGoalStep[g.id] || '';
+                    const isStepsExpanded = g.stepsExpanded !== false;
+                    const doneStepsCount = steps.filter((s) => s.done).length;
                     return (
                       <div key={g.id} className="card p-5 space-y-3">
                         <div className="flex items-start justify-between gap-2">
@@ -6528,45 +6623,69 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
 
                         {g.notes && <p className="text-xs text-muted">{g.notes}</p>}
 
-                        <div className="space-y-1.5 pt-2 border-t border-borderSoft">
-                          {steps.map((st) => (
-                            <label key={st.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(st.done)}
-                                onChange={() => {
-                                  const nextSteps = steps.map((x) => x.id === st.id ? { ...x, done: !x.done } : x);
-                                  const nextProg = Math.round((nextSteps.filter((x) => x.done).length / nextSteps.length) * 100);
+                        <div className="space-y-2 pt-2 border-t border-borderSoft">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-muted">
+                              Etapas ({doneStepsCount}/{steps.length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setState((p) => ({
+                                  ...p,
+                                  goals: p.goals.map((x) =>
+                                    x.id === g.id ? { ...x, stepsExpanded: !isStepsExpanded } : x
+                                  )
+                                }))
+                              }
+                              className="btn-pill bg-cream text-ink py-0.5 px-2.5 text-[11px] border border-borderSoft hover:bg-sageSoft hover:text-sage transition"
+                            >
+                              {isStepsExpanded ? 'Minimizar etapas' : 'Mostrar etapas'}
+                            </button>
+                          </div>
+
+                          {isStepsExpanded && (
+                            <div className="space-y-1.5">
+                              {steps.map((st) => (
+                                <label key={st.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(st.done)}
+                                    onChange={() => {
+                                      const nextSteps = steps.map((x) => x.id === st.id ? { ...x, done: !x.done } : x);
+                                      const nextProg = Math.round((nextSteps.filter((x) => x.done).length / nextSteps.length) * 100);
+                                      setState((p) => ({
+                                        ...p,
+                                        goals: p.goals.map((x) => x.id === g.id ? { ...x, steps: nextSteps, progress: nextProg } : x)
+                                      }));
+                                    }}
+                                  />
+                                  <span className={st.done ? 'line-through text-muted' : ''}>{st.text}</span>
+                                </label>
+                              ))}
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  if (!stepInput.trim()) return;
+                                  const nextSteps = [...steps, { id: uid(), text: stepInput.trim(), done: false }];
                                   setState((p) => ({
                                     ...p,
-                                    goals: p.goals.map((x) => x.id === g.id ? { ...x, steps: nextSteps, progress: nextProg } : x)
+                                    goals: p.goals.map((x) => x.id === g.id ? { ...x, steps: nextSteps } : x)
                                   }));
+                                  setNewGoalStep((prev) => ({ ...prev, [g.id]: '' }));
                                 }}
-                              />
-                              <span className={st.done ? 'line-through text-muted' : ''}>{st.text}</span>
-                            </label>
-                          ))}
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              if (!stepInput.trim()) return;
-                              const nextSteps = [...steps, { id: uid(), text: stepInput.trim(), done: false }];
-                              setState((p) => ({
-                                ...p,
-                                goals: p.goals.map((x) => x.id === g.id ? { ...x, steps: nextSteps } : x)
-                              }));
-                              setNewGoalStep((prev) => ({ ...prev, [g.id]: '' }));
-                            }}
-                            className="flex gap-1.5 pt-1"
-                          >
-                            <input
-                              className="input-soft py-1 text-xs"
-                              placeholder="+ Etapa da meta..."
-                              value={stepInput}
-                              onChange={(e) => setNewGoalStep((prev) => ({ ...prev, [g.id]: e.target.value }))}
-                            />
-                            <button type="submit" className="btn-sage py-1 px-3 text-xs">+</button>
-                          </form>
+                                className="flex gap-1.5 pt-1"
+                              >
+                                <input
+                                  className="input-soft py-1 text-xs"
+                                  placeholder="+ Etapa da meta..."
+                                  value={stepInput}
+                                  onChange={(e) => setNewGoalStep((prev) => ({ ...prev, [g.id]: e.target.value }))}
+                                />
+                                <button type="submit" className="btn-sage py-1 px-3 text-xs">+</button>
+                              </form>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -6815,7 +6934,65 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     </div>
 
                     <div className="lg:col-span-5 card p-5 space-y-4">
-                      <h2 className="font-serif-title font-bold text-lg">Progresso por área</h2>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-serif-title font-bold text-lg">Progresso por área</h2>
+                        {!confirmResetAreas ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetAreas(true)}
+                            className="btn-pill text-xs bg-blush text-blushText hover:opacity-90"
+                          >
+                            Zerar progresso
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setState((p) => ({
+                                  ...p,
+                                  studies: (p.studies || []).map((s) => ({ ...s, progress: 0 })),
+                                  studyTimeBySubject: {},
+                                  studyCycle: {
+                                    currentIndex: 0,
+                                    totalCompleted: 0,
+                                    blocks: (p.studyCycle?.blocks || [])
+                                  },
+                                  goals: (p.goals || []).map((g) => ({
+                                    ...g,
+                                    currentValue: 0,
+                                    progress: 0,
+                                    steps: (g.steps || []).map((st) => ({ ...st, done: false }))
+                                  })),
+                                  tasksToday: (p.tasksToday || []).map((t) => ({ ...t, done: false })),
+                                  habits: (p.habits || []).map((h) => ({
+                                    ...h,
+                                    done: false,
+                                    streak: 0,
+                                    completedDates: []
+                                  })),
+                                  homeRooms: (p.homeRooms || []).map((r) => ({
+                                    ...r,
+                                    steps: (r.steps || []).map((st) => ({ ...st, done: false }))
+                                  })),
+                                  wheelOfLife: (p.wheelOfLife || []).map((w) => ({ ...w, score: 0 }))
+                                }));
+                                setConfirmResetAreas(false);
+                              }}
+                              className="btn-pill text-xs bg-red-600 text-white"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmResetAreas(false)}
+                              className="btn-pill text-xs bg-cream text-ink"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        )}
+                      </div>
                       <div className="space-y-2.5">
                         {areaScores.map((a) => (
                           <div key={a.label} className="space-y-1">
