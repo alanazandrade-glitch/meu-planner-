@@ -149,7 +149,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, linkWithPopup, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     window.__CLOUD_SYNC__ = {
@@ -163,6 +163,10 @@
       signInAnonymously,
       signInWithCustomToken,
       onAuthStateChanged,
+      GoogleAuthProvider,
+      signInWithPopup,
+      linkWithPopup,
+      signOut,
       appId: typeof __app_id !== 'undefined' ? __app_id : 'meu-planner-alana',
       initialAuthToken: typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null
     };
@@ -764,30 +768,12 @@
         let unsubscribeDoc = null;
         let cancelled = false;
 
-        const initAuthAndListen = async () => {
-          try {
-            if (sync.initialAuthToken) {
-              try {
-                await sync.signInWithCustomToken(sync.auth, sync.initialAuthToken);
-              } catch (tokenErr) {
-                console.warn('Token customizado incompatível com o projeto, usando login anônimo:', tokenErr);
-                await sync.signInAnonymously(sync.auth);
-              }
-            } else {
-              await sync.signInAnonymously(sync.auth);
-            }
-          } catch (err) {
-            console.error('Erro na autenticação em nuvem:', err);
-            if (!cancelled) setCloudStatus('Falha ao autenticar na nuvem');
-            return;
+        const subscribeUserDoc = (user) => {
+          if (unsubscribeDoc) {
+            unsubscribeDoc();
+            unsubscribeDoc = null;
           }
-
-          if (cancelled) return;
-          const user = sync.auth.currentUser;
           if (!user) return;
-          setCloudUser(user);
-          setCloudStatus('Sincronizado em tempo real');
-
           const docRef = sync.doc(
             sync.db,
             'artifacts',
@@ -820,13 +806,88 @@
           );
         };
 
-        initAuthAndListen();
+        const unsubscribeAuth = sync.onAuthStateChanged(sync.auth, async (user) => {
+          if (cancelled) return;
+          if (user) {
+            setCloudUser(user);
+            setCloudStatus(user.email ? `Sincronizado (${user.email})` : 'Sincronizado (modo anônimo)');
+            subscribeUserDoc(user);
+            return;
+          }
+          try {
+            if (sync.initialAuthToken) {
+              try {
+                await sync.signInWithCustomToken(sync.auth, sync.initialAuthToken);
+              } catch {
+                await sync.signInAnonymously(sync.auth);
+              }
+            } else {
+              // Tenta login anônimo apenas se estiver habilitado; caso contrário, solicita login com Google
+              await sync.signInAnonymously(sync.auth);
+            }
+          } catch (err) {
+            if (err?.code === 'auth/admin-restricted-operation' || err?.code === 'auth/operation-not-allowed') {
+              if (!cancelled) setCloudStatus('Desconectado — clique em "Entrar com Google" em Configurações');
+              return;
+            }
+            console.error('Erro na autenticação em nuvem:', err);
+            if (!cancelled) setCloudStatus('Falha ao autenticar na nuvem');
+          }
+        });
 
         return () => {
           cancelled = true;
+          if (unsubscribeAuth) unsubscribeAuth();
           if (unsubscribeDoc) unsubscribeDoc();
         };
       }, []);
+
+      const handleGoogleSignIn = async () => {
+        const sync = window.__CLOUD_SYNC__;
+        if (!sync || !sync.auth || !sync.GoogleAuthProvider) {
+          setCloudStatus('Firebase não inicializado.');
+          return;
+        }
+        const provider = new sync.GoogleAuthProvider();
+        try {
+          const current = sync.auth.currentUser;
+          if (current && current.isAnonymous) {
+            try {
+              const res = await sync.linkWithPopup(current, provider);
+              setCloudUser(res.user);
+              setCloudStatus(`Conta vinculada ao Gmail (${res.user.email})!`);
+              return;
+            } catch (linkErr) {
+              if (linkErr?.code === 'auth/credential-already-in-use' || linkErr?.code === 'auth/email-already-in-use') {
+                const res = await sync.signInWithPopup(sync.auth, provider);
+                setCloudUser(res.user);
+                setCloudStatus(`Conectado com ${res.user.email}`);
+                return;
+              }
+              throw linkErr;
+            }
+          } else {
+            const res = await sync.signInWithPopup(sync.auth, provider);
+            setCloudUser(res.user);
+            setCloudStatus(`Conectado com ${res.user.email}`);
+          }
+        } catch (err) {
+          console.error('Erro no login com Google:', err);
+          setCloudStatus('Não foi possível entrar com Google. Verifique se o domínio está autorizado no Firebase.');
+        }
+      };
+
+      const handleGoogleSignOut = async () => {
+        const sync = window.__CLOUD_SYNC__;
+        if (!sync || !sync.auth) return;
+        try {
+          await sync.signOut(sync.auth);
+          setCloudUser(null);
+          setCloudStatus('Desconectado');
+        } catch (err) {
+          console.error('Erro ao sair:', err);
+        }
+      };
 
       useEffect(() => {
         const sync = window.__CLOUD_SYNC__;
@@ -6614,6 +6675,26 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     <span className="px-3 py-1 rounded-full bg-sageSoft text-sage font-semibold">
                       Nuvem: {cloudStatus}
                     </span>
+                    {cloudUser && cloudUser.email ? (
+                      <>
+                        <span className="text-xs font-medium text-ink">{cloudUser.email}</span>
+                        <button
+                          type="button"
+                          onClick={handleGoogleSignOut}
+                          className="btn-pill bg-cream border border-borderSoft text-ink text-xs py-1 px-3"
+                        >
+                          Sair
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleGoogleSignIn}
+                        className="btn-sage text-xs py-1.5 px-4"
+                      >
+                        Entrar com Google (Gmail)
+                      </button>
+                    )}
                     {cloudUser && (
                       <span className="text-[11px] text-muted break-all">
                         ID da conta: {cloudUser.uid}
