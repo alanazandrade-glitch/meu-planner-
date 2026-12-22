@@ -585,6 +585,11 @@
       studyTimeBySubject: {
         'Direito Constitucional — TRT / Magistratura': 50,
         'Direito Administrativo — TRT / Magistratura': 25
+      },
+      studyCycle: {
+        currentIndex: 0,
+        totalCompleted: 0,
+        blocks: []
       }
     };
 
@@ -702,6 +707,7 @@
       const [newStageByContest, setNewStageByContest] = useState({});
       const [newEssay, setNewEssay] = useState({ title: '', board: '', date: '', score: '', maxScore: 10, status: 'Rascunho', notes: '' });
       const [newSim, setNewSim] = useState({ name: '', board: '', date: '', totalQuestions: 60, correct: '', timeSpent: '', notes: '' });
+      const [newCycleBlock, setNewCycleBlock] = useState({ subject: '', contest: '', topic: '', minutes: 50, focusType: 'Teoria' });
       const [editingContestId, setEditingContestId] = useState(null);
       const [newFinance, setNewFinance] = useState({ desc: '', amount: '', type: 'expense', category: 'Moradia', date: getLocalDateISO() });
       const [financeMonth, setFinanceMonth] = useState(() => getLocalDateISO().slice(0, 7));
@@ -1752,26 +1758,13 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                 topRow: (
                   <div key="topRow" className={`${sizeToColSpan(getCardLayout('painel', 'topRow', 0, 'wide').size)}`}>
                     {renderLayoutToolbar('painel', orderedKeys, 'topRow', 0, 'wide')}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="rounded-[18px] p-5 bg-sage text-white flex flex-col justify-between min-h-[155px] shadow-sm">
-                        <div>
-                          <div className="text-[10px] uppercase tracking-widest opacity-80">Contagem regressiva</div>
-                          <div className="font-serif-title font-bold text-lg mt-1 leading-snug">{state.countdown.title}</div>
-                        </div>
-                        <div className="mt-4">
-                          <div className="text-4xl font-bold tracking-tight">{daysLeft} dias</div>
-                          <div className="text-[11px] opacity-80 mt-1">Data: {state.countdown.date}</div>
-                        </div>
-                      </div>
-
-                      <div className="card p-5 flex flex-col justify-between min-h-[155px]">
-                        <div className="text-[10px] uppercase tracking-widest text-muted font-semibold mb-3">Como você está hoje?</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {renderMoodButton('Radiante', 'sparkle')}
-                          {renderMoodButton('Bem', 'smile')}
-                          {renderMoodButton('Neutro', 'meh')}
-                          {renderMoodButton('Cansada', 'frown')}
-                        </div>
+                    <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="text-[10px] uppercase tracking-widest text-muted font-semibold shrink-0">Como você está hoje?</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 max-w-2xl">
+                        {renderMoodButton('Radiante', 'sparkle')}
+                        {renderMoodButton('Bem', 'smile')}
+                        {renderMoodButton('Neutro', 'meh')}
+                        {renderMoodButton('Cansada', 'frown')}
                       </div>
                     </div>
                   </div>
@@ -2096,31 +2089,95 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     </button>
                   </div>
 
-                  {/* Briefing Inteligente do Dia */}
-                  <div className="card p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                    <div className="lg:col-span-4 flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-2xl bg-sageSoft border border-sage/25 flex flex-col items-center justify-center shrink-0">
-                        <span className="text-xl font-bold text-sage leading-none">{smartBrief.score}%</span>
-                        <span className="text-[9px] uppercase tracking-wider text-muted mt-0.5">Índice</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Briefing inteligente</div>
-                        <div className="font-serif-title font-bold text-base text-ink">{smartBrief.label}</div>
-                        <div className="text-[11px] text-muted mt-0.5">
-                          Foco hoje: <strong className="text-sage">{formatStudyMinutes(todayStudyMinutes)}</strong> • {tasksDoneCount}/{state.tasksToday.length} tarefas
-                        </div>
-                      </div>
-                    </div>
+                  {/* Briefing Inteligente + Contagem Regressiva + Próxima disciplina do ciclo lado a lado */}
+                  {(() => {
+                    const cycleState = state.studyCycle || { currentIndex: 0, blocks: [] };
+                    const blocks = Array.isArray(cycleState.blocks) ? cycleState.blocks : [];
+                    const safeIdx = blocks.length > 0 ? cycleState.currentIndex % blocks.length : 0;
+                    const nextBlock = blocks[safeIdx] || null;
 
-                    <div className="lg:col-span-8 flex flex-col gap-1.5 lg:border-l lg:border-borderSoft lg:pl-5">
-                      {smartBrief.tips.slice(0, 3).map((tip, idx) => (
-                        <div key={idx} className="text-xs text-ink flex items-start gap-2">
-                          <span className="w-1.5 h-1.5 rounded-full bg-sage mt-1.5 shrink-0" />
-                          <span>{tip}</span>
+                    return (
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Briefing inteligente */}
+                        <div className="lg:col-span-4 card p-5 flex flex-col justify-between gap-3">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-14 h-14 rounded-2xl bg-sageSoft border border-sage/25 flex flex-col items-center justify-center shrink-0">
+                              <span className="text-lg font-bold text-sage leading-none">{smartBrief.score}%</span>
+                              <span className="text-[9px] uppercase tracking-wider text-muted mt-0.5">Índice</span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Briefing inteligente</div>
+                              <div className="font-serif-title font-bold text-base text-ink truncate">{smartBrief.label}</div>
+                              <div className="text-[11px] text-muted mt-0.5 truncate">
+                                Foco: <strong className="text-sage">{formatStudyMinutes(todayStudyMinutes)}</strong> • {tasksDoneCount}/{state.tasksToday.length} tarefas
+                              </div>
+                            </div>
+                          </div>
+                          <div className="space-y-1 pt-2 border-t border-borderSoft/70">
+                            {smartBrief.tips.slice(0, 2).map((tip, idx) => (
+                              <div key={idx} className="text-[11px] text-ink flex items-start gap-2">
+                                <span className="w-1.5 h-1.5 rounded-full bg-sage mt-1.5 shrink-0" />
+                                <span className="line-clamp-2">{tip}</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
+
+                        {/* Contagem regressiva */}
+                        <div className="lg:col-span-4 rounded-[20px] p-5 bg-sage text-white flex flex-col justify-between gap-2 shadow-sm">
+                          <div className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
+                            Contagem regressiva
+                          </div>
+                          <div className="font-serif-title font-bold text-base leading-snug truncate">
+                            {state.countdown.title}
+                          </div>
+                          <div className="flex items-baseline justify-between gap-2 pt-1">
+                            <span className="text-3xl font-bold leading-none">
+                              {daysLeft} {daysLeft === 1 ? 'dia' : 'dias'}
+                            </span>
+                            <span className="text-[11px] opacity-80">
+                              Data: {state.countdown.date}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Próxima disciplina do ciclo */}
+                        <div className="lg:col-span-4 rounded-[20px] p-5 bg-sage text-white flex flex-col justify-between gap-3 shadow-sm">
+                          <div className="min-w-0">
+                            <div className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
+                              Próxima disciplina do ciclo
+                            </div>
+                            {nextBlock ? (
+                              <>
+                                <div className="font-serif-title font-bold text-lg leading-snug truncate mt-1">
+                                  {nextBlock.subject}
+                                </div>
+                                <div className="text-xs opacity-90 truncate mt-0.5">
+                                  {nextBlock.topic || 'Avançar na ementa'} • {nextBlock.minutes || 50} minutos
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-xs opacity-90 mt-1">
+                                Nenhum bloco no ciclo ainda. Monte sua fila em Estudos → Ciclo inteligente.
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('estudos');
+                                setStudyTab('ciclo');
+                              }}
+                              className="btn-pill bg-white text-sage font-semibold hover:bg-cream text-xs px-4"
+                            >
+                              {nextBlock ? 'Abrir ciclo →' : 'Montar ciclo'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                     {orderedKeys.map((k) => sectionMap[k])}
@@ -2602,6 +2659,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     {[
                       ['editais', 'Editais & PDFs'],
                       ['disciplinas', 'Disciplinas & Tópicos'],
+                      ['ciclo', 'Ciclo inteligente'],
                       ['desempenho', 'Meu desempenho'],
                       ['foco', 'Foco & Pomodoro'],
                       ['redacoes', 'Redações'],
@@ -3587,6 +3645,371 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           </div>
                         );
                       })}
+                    </div>
+                  );
+                })()}
+
+                {studyTab === 'ciclo' && (() => {
+                  const cycleState = state.studyCycle || { currentIndex: 0, totalCompleted: 0, blocks: [] };
+                  const blocks = Array.isArray(cycleState.blocks) ? cycleState.blocks : [];
+                  const safeIndex = blocks.length > 0 ? cycleState.currentIndex % blocks.length : 0;
+                  const currentBlock = blocks[safeIndex] || null;
+                  const totalCycleMinutes = blocks.reduce((acc, b) => acc + Number(b.minutes || 0), 0);
+
+                  const contestsList = state.contests || [];
+                  const allSubjectsFlat = contestsList.flatMap((c) =>
+                    (c.subjects || []).map((s) => ({
+                      contest: c.name,
+                      subject: s.name,
+                      topics: s.topics || []
+                    }))
+                  );
+
+                  const handleAutoGenerateCycle = () => {
+                    if (!allSubjectsFlat.length) return;
+                    const generated = allSubjectsFlat.map((item) => {
+                      const pendingTopics = (item.topics || []).filter((t) => !t.done);
+                      const chosenTopic = pendingTopics[0] || (item.topics || [])[0];
+                      const qCount = chosenTopic ? Number(chosenTopic.questions || 0) : 0;
+                      const cCount = chosenTopic ? Number(chosenTopic.correct || 0) : 0;
+                      const acc = qCount > 0 ? Math.round((cCount / qCount) * 100) : null;
+                      const focusType = !chosenTopic
+                        ? 'Teoria'
+                        : acc !== null && acc < 75
+                          ? 'Revisão & Questões'
+                          : chosenTopic.done
+                            ? 'Revisão'
+                            : 'Teoria & Questões';
+                      return {
+                        id: uid(),
+                        subject: item.subject,
+                        contest: item.contest,
+                        topic: chosenTopic ? chosenTopic.title : 'Avançar na ementa',
+                        minutes: acc !== null && acc < 75 ? 60 : 50,
+                        focusType
+                      };
+                    });
+
+                    setState((p) => ({
+                      ...p,
+                      studyCycle: {
+                        currentIndex: 0,
+                        totalCompleted: Number(p.studyCycle?.totalCompleted || 0),
+                        blocks: generated
+                      }
+                    }));
+                  };
+
+                  const handleCompleteCurrentBlock = () => {
+                    if (!currentBlock) return;
+                    const nextIdx = (safeIndex + 1) % blocks.length;
+                    const timeKey = currentBlock.contest
+                      ? `${currentBlock.subject} — ${currentBlock.contest}`
+                      : currentBlock.subject;
+                    setState((p) => ({
+                      ...p,
+                      studyTimeBySubject: {
+                        ...(p.studyTimeBySubject || {}),
+                        [timeKey]: Number((p.studyTimeBySubject || {})[timeKey] || 0) + Number(currentBlock.minutes || 50)
+                      },
+                      studyCycle: {
+                        ...(p.studyCycle || {}),
+                        currentIndex: nextIdx,
+                        totalCompleted: Number(p.studyCycle?.totalCompleted || 0) + 1,
+                        blocks
+                      }
+                    }));
+                  };
+
+                  const handleSkipCurrentBlock = () => {
+                    if (!blocks.length) return;
+                    setState((p) => ({
+                      ...p,
+                      studyCycle: {
+                        ...(p.studyCycle || {}),
+                        currentIndex: (safeIndex + 1) % blocks.length,
+                        blocks
+                      }
+                    }));
+                  };
+
+                  const handleSendToPomodoro = (block) => {
+                    if (!block) return;
+                    const key = block.contest ? `${block.subject} — ${block.contest}` : block.subject;
+                    setPomoSubject(key);
+                    setPomoTopic(block.topic || '');
+                    setPomoMinutes(Number(block.minutes || 50));
+                    setPomoSecondsLeft(Number(block.minutes || 50) * 60);
+                    setPomoSessionLabel(block.focusType || 'Foco intenso');
+                    setPomoRunning(false);
+                    setStudyTab('foco');
+                  };
+
+                  const handleMoveBlock = (idx, delta) => {
+                    const target = idx + delta;
+                    if (target < 0 || target >= blocks.length) return;
+                    const nextBlocks = [...blocks];
+                    const [moved] = nextBlocks.splice(idx, 1);
+                    nextBlocks.splice(target, 0, moved);
+                    setState((p) => ({
+                      ...p,
+                      studyCycle: {
+                        ...(p.studyCycle || {}),
+                        currentIndex: safeIndex === idx ? target : safeIndex === target ? idx : safeIndex,
+                        blocks: nextBlocks
+                      }
+                    }));
+                  };
+
+                  return (
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="font-serif-title font-bold text-2xl">Ciclo de Estudos Inteligente</h2>
+                          <p className="text-xs text-muted">
+                            A fila escolhe automaticamente o próximo conteúdo com base nas suas disciplinas e tópicos pendentes.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAutoGenerateCycle}
+                          className="btn-sage text-xs"
+                        >
+                          Gerar ciclo automático dos editais
+                        </button>
+                      </div>
+
+                      {/* Bloco da vez ("Estudar agora") */}
+                      {currentBlock ? (
+                        <div className="card p-6 bg-sage text-white space-y-4 shadow-sm">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
+                                Próximo bloco do ciclo ({safeIndex + 1} de {blocks.length})
+                              </div>
+                              <h3 className="font-serif-title font-bold text-2xl leading-tight">
+                                {currentBlock.subject}
+                              </h3>
+                              <div className="text-sm opacity-95 font-medium">
+                                {currentBlock.topic || 'Avançar na ementa'}
+                              </div>
+                              <div className="text-xs opacity-80">
+                                {currentBlock.contest ? `${currentBlock.contest} • ` : ''}
+                                {currentBlock.focusType || 'Teoria'} • {currentBlock.minutes || 50} minutos
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleSendToPomodoro(currentBlock)}
+                                className="btn-pill bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs"
+                              >
+                                Iniciar no Pomodoro
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleSkipCurrentBlock}
+                                className="btn-pill bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs"
+                              >
+                                Pular
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleCompleteCurrentBlock}
+                                className="btn-pill bg-white text-sage font-semibold hover:bg-cream text-xs px-4"
+                              >
+                                Concluir e avançar →
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/20 text-xs opacity-90">
+                            <span>Volta completa: <strong>{formatStudyMinutes(totalCycleMinutes)}</strong></span>
+                            <span>Blocos concluídos no total: <strong>{cycleState.totalCompleted || 0}</strong></span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="card p-6 text-center space-y-3">
+                          <div className="font-serif-title font-bold text-lg">Seu ciclo ainda está vazio</div>
+                          <p className="text-xs text-muted max-w-md mx-auto">
+                            Clique em <strong>Gerar ciclo automático dos editais</strong> para montar sua fila inteligente usando suas disciplinas e tópicos pendentes, ou adicione blocos manualmente abaixo.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Adicionar bloco manual ao ciclo */}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!newCycleBlock.subject.trim()) return;
+                          const item = {
+                            id: uid(),
+                            subject: newCycleBlock.subject.trim(),
+                            contest: newCycleBlock.contest.trim(),
+                            topic: newCycleBlock.topic.trim() || 'Estudo livre',
+                            minutes: Math.max(10, Number(newCycleBlock.minutes || 50)),
+                            focusType: newCycleBlock.focusType || 'Teoria'
+                          };
+                          setState((p) => ({
+                            ...p,
+                            studyCycle: {
+                              ...(p.studyCycle || { currentIndex: 0, totalCompleted: 0, blocks: [] }),
+                              blocks: [...(p.studyCycle?.blocks || []), item]
+                            }
+                          }));
+                          setNewCycleBlock({ subject: '', contest: '', topic: '', minutes: 50, focusType: 'Teoria' });
+                        }}
+                        className="card p-5 grid grid-cols-1 md:grid-cols-12 gap-3"
+                      >
+                        <input
+                          className="input-soft md:col-span-3"
+                          placeholder="Disciplina..."
+                          value={newCycleBlock.subject}
+                          onChange={(e) => setNewCycleBlock({ ...newCycleBlock, subject: e.target.value })}
+                        />
+                        <input
+                          className="input-soft md:col-span-3"
+                          placeholder="Tópico / conteúdo..."
+                          value={newCycleBlock.topic}
+                          onChange={(e) => setNewCycleBlock({ ...newCycleBlock, topic: e.target.value })}
+                        />
+                        <select
+                          className="input-soft md:col-span-2"
+                          value={newCycleBlock.focusType}
+                          onChange={(e) => setNewCycleBlock({ ...newCycleBlock, focusType: e.target.value })}
+                        >
+                          <option>Teoria</option>
+                          <option>Revisão</option>
+                          <option>Questões</option>
+                          <option>Teoria & Questões</option>
+                          <option>Revisão & Questões</option>
+                        </select>
+                        <input
+                          type="number"
+                          min="10"
+                          step="5"
+                          className="input-soft md:col-span-2"
+                          placeholder="Minutos"
+                          value={newCycleBlock.minutes}
+                          onChange={(e) => setNewCycleBlock({ ...newCycleBlock, minutes: e.target.value })}
+                        />
+                        <button type="submit" className="btn-sage md:col-span-2 w-full">+ Bloco</button>
+                      </form>
+
+                      {/* Fila ordenada de blocos */}
+                      {blocks.length > 0 && (
+                        <div className="card p-5 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-serif-title font-bold text-base">Fila do ciclo ({blocks.length} blocos)</h3>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setState((p) => ({
+                                  ...p,
+                                  studyCycle: { ...(p.studyCycle || {}), currentIndex: 0, blocks }
+                                }))
+                              }
+                              className="text-xs text-sage font-semibold hover:underline cursor-pointer"
+                            >
+                              Voltar para o 1º bloco
+                            </button>
+                          </div>
+
+                          <div className="space-y-2">
+                            {blocks.map((b, idx) => {
+                              const isCurrent = idx === safeIndex;
+                              return (
+                                <div
+                                  key={b.id}
+                                  className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs transition ${
+                                    isCurrent
+                                      ? 'bg-sageSoft border-sage/50'
+                                      : 'bg-white/80 border-borderSoft'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setState((p) => ({
+                                          ...p,
+                                          studyCycle: { ...(p.studyCycle || {}), currentIndex: idx, blocks }
+                                        }))
+                                      }
+                                      className={`w-7 h-7 rounded-full font-bold text-[11px] flex items-center justify-center shrink-0 cursor-pointer ${
+                                        isCurrent ? 'bg-sage text-white' : 'bg-cream text-muted hover:bg-sageSoft'
+                                      }`}
+                                      title="Definir como bloco atual"
+                                    >
+                                      {idx + 1}
+                                    </button>
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-ink truncate">
+                                        {b.subject}
+                                        {isCurrent && (
+                                          <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sage text-white">
+                                            Da vez
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[11px] text-muted truncate">
+                                        {b.topic || 'Avançar na ementa'} • {b.focusType || 'Teoria'} • {b.minutes || 50} minutos
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={idx === 0}
+                                      onClick={() => handleMoveBlock(idx, -1)}
+                                      className="px-2 py-1 rounded bg-cream border border-borderSoft disabled:opacity-40 cursor-pointer"
+                                      title="Mover para cima"
+                                    >
+                                      ↑
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={idx === blocks.length - 1}
+                                      onClick={() => handleMoveBlock(idx, 1)}
+                                      className="px-2 py-1 rounded bg-cream border border-borderSoft disabled:opacity-40 cursor-pointer"
+                                      title="Mover para baixo"
+                                    >
+                                      ↓
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendToPomodoro(b)}
+                                      className="btn-pill py-1 px-2.5 bg-sageSoft text-sage text-[11px]"
+                                    >
+                                      Pomodoro
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextBlocks = blocks.filter((x) => x.id !== b.id);
+                                        setState((p) => ({
+                                          ...p,
+                                          studyCycle: {
+                                            ...(p.studyCycle || {}),
+                                            currentIndex: nextBlocks.length ? safeIndex % nextBlocks.length : 0,
+                                            blocks: nextBlocks
+                                          }
+                                        }));
+                                      }}
+                                      className="text-[#b56b60] hover:text-red-700 cursor-pointer px-1"
+                                      title="Remover bloco"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
