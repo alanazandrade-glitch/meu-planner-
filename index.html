@@ -135,6 +135,18 @@
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
+  <script>
+    window.__firebase_config = JSON.stringify({
+      apiKey: "AIzaSyChmJuehaK5btm9JDhfEj6WWrXnA2kmcBI",
+      authDomain: "meu-planner-alana.firebaseapp.com",
+      projectId: "meu-planner-alana",
+      storageBucket: "meu-planner-alana.firebasestorage.app",
+      messagingSenderId: "474185655222",
+      appId: "1:474185655222:web:f27cd465c59736ab1d1717",
+      measurementId: "G-5F0J40F0ZH"
+    });
+  </script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -745,7 +757,12 @@
         const initAuthAndListen = async () => {
           try {
             if (sync.initialAuthToken) {
-              await sync.signInWithCustomToken(sync.auth, sync.initialAuthToken);
+              try {
+                await sync.signInWithCustomToken(sync.auth, sync.initialAuthToken);
+              } catch (tokenErr) {
+                console.warn('Token customizado incompatível com o projeto, usando login anônimo:', tokenErr);
+                await sync.signInAnonymously(sync.auth);
+              }
             } else {
               await sync.signInAnonymously(sync.auth);
             }
