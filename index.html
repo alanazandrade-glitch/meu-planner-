@@ -832,16 +832,12 @@
         let cancelled = false;
 
         const getCloudDocRef = (user) => {
-          const emailKey = user?.email
-            ? String(user.email).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_')
-            : '';
-          const accountKey = emailKey ? `email_${emailKey}` : user.uid;
           return sync.doc(
             sync.db,
             'artifacts',
             sync.appId,
             'users',
-            accountKey,
+            user.uid,
             'planner',
             'state'
           );
@@ -1025,7 +1021,13 @@
           }
         } catch (err) {
           console.error('Erro no login com Google:', err);
-          setCloudStatus('Não foi possível entrar com Google. Verifique se o domínio está autorizado no Firebase.');
+          if (err?.code === 'auth/unauthorized-domain') {
+            setCloudStatus(
+              `Domínio não autorizado (${window.location.hostname}). Adicione-o em Firebase → Authentication → Settings → Authorized domains.`
+            );
+          } else {
+            setCloudStatus('Não foi possível entrar com Google. Verifique se o domínio está autorizado no Firebase.');
+          }
         }
       };
 
@@ -1050,16 +1052,12 @@
         }
         setSyncBusy(true);
         try {
-          const emailKey = cloudUser?.email
-            ? String(cloudUser.email).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_')
-            : '';
-          const accountKey = emailKey ? `email_${emailKey}` : cloudUser.uid;
           const docRef = sync.doc(
             sync.db,
             'artifacts',
             sync.appId,
             'users',
-            accountKey,
+            cloudUser.uid,
             'planner',
             'state'
           );
@@ -1108,16 +1106,12 @@
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(async () => {
           try {
-            const emailKey = cloudUser?.email
-              ? String(cloudUser.email).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_')
-              : '';
-            const accountKey = emailKey ? `email_${emailKey}` : cloudUser.uid;
             const docRef = sync.doc(
               sync.db,
               'artifacts',
               sync.appId,
               'users',
-              accountKey,
+              cloudUser.uid,
               'planner',
               'state'
             );
