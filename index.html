@@ -699,7 +699,10 @@
       const [newEssay, setNewEssay] = useState({ title: '', board: '', date: '', score: '', maxScore: 10, status: 'Rascunho', notes: '' });
       const [newSim, setNewSim] = useState({ name: '', board: '', date: '', totalQuestions: 60, correct: '', timeSpent: '', notes: '' });
       const [editingContestId, setEditingContestId] = useState(null);
-      const [newFinance, setNewFinance] = useState({ desc: '', amount: '', type: 'expense', category: 'Moradia' });
+      const [newFinance, setNewFinance] = useState({ desc: '', amount: '', type: 'expense', category: 'Moradia', date: getLocalDateISO() });
+      const [financeMonth, setFinanceMonth] = useState(() => getLocalDateISO().slice(0, 7));
+      const [financeYear, setFinanceYear] = useState(() => getLocalDateISO().slice(0, 4));
+      const [financeView, setFinanceView] = useState('mensal');
       const [healthTab, setHealthTab] = useState('acompanhamento');
       const [newWorkout, setNewWorkout] = useState('');
       const [editingWorkoutId, setEditingWorkoutId] = useState(null);
@@ -725,6 +728,13 @@
       const [notifStatus, setNotifStatus] = useState('');
       const [cloudStatus, setCloudStatus] = useState('Conectando...');
       const [cloudUser, setCloudUser] = useState(null);
+      const [geminiOpen, setGeminiOpen] = useState(false);
+      const [geminiInput, setGeminiInput] = useState('');
+      const [geminiLoading, setGeminiLoading] = useState(false);
+      const [geminiFeedback, setGeminiFeedback] = useState('');
+      const [geminiApiKey, setGeminiApiKey] = useState(() => {
+        try { return localStorage.getItem('meu_planner_gemini_key') || ''; } catch { return ''; }
+      });
       const isRemoteUpdateRef = useRef(false);
       const saveTimerRef = useRef(null);
       const [notifPermission, setNotifPermission] = useState(() =>
@@ -871,48 +881,201 @@
         try { localStorage.setItem('meu_planner_card_layouts_v1', JSON.stringify(cardLayouts)); } catch {}
       }, [cardLayouts]);
 
-      const notificationSettings = useMemo(() => ({
-        enabled: true,
-        tasks: true,
-        habits: true,
-        examStages: true,
-        hydration: false,
-        ...(state.profile?.notifications || {})
-      }), [state.profile?.notifications]);
+      useEffect(() => {
+        try { localStorage.setItem('meu_planner_gemini_key', geminiApiKey); } catch {}
+      }, [geminiApiKey]);
+
+      const notificationSettings = useMemo(
+        () => ({
+          enabled: false,
+          tasks: true,
+          habits: true,
+          examStages: true,
+          hydration: true,
+          ...(state.profile?.notifications || {})
+        }),
+        [state.profile?.notifications]
+      );
 
       const pendingExamStages = useMemo(() => {
-        const items = [];
+        const list = [];
         for (const c of state.contests || []) {
           for (const st of c.stages || []) {
             if (st.done || !st.date) continue;
             const diff = getDaysUntil(st.date);
             if (diff !== null && diff <= 3) {
-              items.push({ contest: c.name, title: st.title, date: st.date, diff });
+              list.push({ ...st, contestName: c.name, diff });
             }
           }
         }
-        return items;
+        return list;
       }, [state.contests]);
 
       const triggerPlannerNotification = (title, body) => {
         if (typeof Notification === 'undefined') {
-          setNotifStatus('Este navegador não suporta notificações nativas.');
-          return false;
+          setNotifStatus('Notificações nativas não são suportadas neste navegador.');
+          return;
         }
         if (Notification.permission !== 'granted') {
-          setNotifStatus('Ative a permissão de notificações do navegador primeiro.');
-          return false;
+          setNotifStatus('Ative a permissão de notificações no navegador.');
+          return;
         }
         try {
-          new Notification(title, {
-            body,
-            tag: `meu-planner-${title.toLowerCase().replace(/\s+/g, '-')}`
-          });
-          setNotifStatus(`Notificação enviada: "${title}".`);
-          return true;
+          new Notification(title, { body });
+          setNotifStatus('Notificação enviada!');
         } catch {
-          setNotifStatus('Não foi possível disparar a notificação nativa.');
-          return false;
+          setNotifStatus('Não foi possível exibir a notificação.');
+        }
+      };
+
+      const runGeminiAssistant = async (e) => {
+        if (e) e.preventDefault();
+        const text = geminiInput.trim();
+        if (!text || geminiLoading) return;
+        setGeminiLoading(true);
+        setGeminiFeedback('');
+
+        const apiKey = geminiApiKey.trim();
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        const systemInstruction = `Você é o assistente integrado do "Meu Planner". A data de hoje é ${todayIso}. Converta o pedido do usuário em uma lista de ações JSON para preencher o planner. Regras:
+- type "task": cria tarefa em tasksToday (text, tag: Geral|Estudos|Finanças|Casa|Saúde).
+- type "event": cria compromisso na agenda (title, date YYYY-MM-DD, time HH:MM, tag).
+- type "finance": cria lançamento (desc, amount número positivo, financeType: income|expense, category: Moradia|Alimentação|Estudos|Saúde|Lazer|Transporte|Renda|Outros).
+- type "water": adiciona água em litros (amount número positivo, ex 0.5 para 500ml).
+- type "sleep": define horas de sono de hoje (amount número).
+- type "habit": cria um novo hábito (title, category).
+- type "note": adiciona uma anotação em generalNotes (text).
+Responda sempre com um resumo curto em português no campo "summary" e as ações em "actions".`;
+
+        const payload = {
+          contents: [{ parts: [{ text }] }],
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                summary: { type: 'STRING' },
+                actions: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      type: { type: 'STRING' },
+                      text: { type: 'STRING' },
+                      title: { type: 'STRING' },
+                      tag: { type: 'STRING' },
+                      date: { type: 'STRING' },
+                      time: { type: 'STRING' },
+                      desc: { type: 'STRING' },
+                      amount: { type: 'NUMBER' },
+                      financeType: { type: 'STRING' },
+                      category: { type: 'STRING' }
+                    }
+                  }
+                }
+              },
+              required: ['summary', 'actions']
+            }
+          }
+        };
+
+        try {
+          let response = null;
+          let lastErr = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              if (response.ok) break;
+              lastErr = new Error(`HTTP ${response.status}`);
+            } catch (err) {
+              lastErr = err;
+            }
+            await new Promise((r) => setTimeout(r, 800 * Math.pow(2, attempt)));
+          }
+
+          if (!response || !response.ok) {
+            throw lastErr || new Error('Não foi possível conectar ao Gemini.');
+          }
+
+          const data = await response.json();
+          const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          const parsed = JSON.parse(rawJson);
+          const actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+
+          if (actions.length > 0) {
+            setState((prev) => {
+              let next = { ...prev };
+              for (const act of actions) {
+                if (act.type === 'task' && (act.text || act.title)) {
+                  next.tasksToday = [
+                    { id: uid(), text: act.text || act.title, tag: act.tag || 'Geral', done: false },
+                    ...(next.tasksToday || [])
+                  ];
+                } else if (act.type === 'event' && (act.title || act.text)) {
+                  next.agenda = [
+                    ...(next.agenda || []),
+                    {
+                      id: uid(),
+                      date: act.date || todayIso,
+                      time: act.time || '09:00',
+                      title: act.title || act.text,
+                      tag: act.tag || 'Geral',
+                      done: false
+                    }
+                  ];
+                } else if (act.type === 'finance' && act.amount) {
+                  next.finances = [
+                    {
+                      id: uid(),
+                      desc: act.desc || act.text || act.title || 'Lançamento',
+                      amount: Number(act.amount),
+                      type: act.financeType === 'income' ? 'income' : 'expense',
+                      category: act.category || 'Outros'
+                    },
+                    ...(next.finances || [])
+                  ];
+                } else if (act.type === 'water' && act.amount) {
+                  const h = next.health || DEFAULT_STATE.health;
+                  next.health = { ...h, water: Number((Number(h.water || 0) + Number(act.amount)).toFixed(2)) };
+                } else if (act.type === 'sleep' && act.amount) {
+                  const h = next.health || DEFAULT_STATE.health;
+                  next.health = { ...h, sleep: Number(act.amount) };
+                } else if (act.type === 'habit' && (act.title || act.text)) {
+                  next.habits = [
+                    {
+                      id: uid(),
+                      title: act.title || act.text,
+                      category: act.category || 'Saúde',
+                      frequency: 'Diário',
+                      targetDays: 21,
+                      completedDates: [],
+                      done: false,
+                      streak: 0
+                    },
+                    ...(next.habits || [])
+                  ];
+                } else if (act.type === 'note' && (act.text || act.title)) {
+                  const noteLine = act.text || act.title;
+                  next.generalNotes = next.generalNotes ? `${next.generalNotes}\n• ${noteLine}` : `• ${noteLine}`;
+                }
+              }
+              return next;
+            });
+          }
+
+          setGeminiFeedback(parsed.summary || `${actions.length} ação(ões) registrada(s) com sucesso!`);
+          setGeminiInput('');
+        } catch (err) {
+          console.error('Erro no Assistente Gemini:', err);
+          setGeminiFeedback('Não foi possível processar agora. Confira sua chave do Gemini em Configurações.');
+        } finally {
+          setGeminiLoading(false);
         }
       };
 
@@ -3962,8 +4125,15 @@
             )}
 
             {activeTab === 'financas' && (() => {
-              const incomes = state.finances.filter((f) => f.type === 'income');
-              const expenses = state.finances.filter((f) => f.type === 'expense');
+              const allFinances = state.finances || [];
+              const monthsLabels = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+              const currentMonthPrefix = financeMonth || todayIso.slice(0, 7);
+              const currentYearStr = financeYear || todayIso.slice(0, 4);
+
+              const getItemDate = (f) => {
+                if (f.date && /^\d{4}-\d{2}-\d{2}$/.test(f.date)) return f.date;
+                return `${currentMonthPrefix}-01`;
+              };
 
               const inferCategory = (f) => {
                 if (f.category) return f.category;
@@ -3976,7 +4146,31 @@
                 return 'Outros';
               };
 
-              const expenseByCategory = expenses.reduce((acc, item) => {
+              // Filtros do mês selecionado
+              const monthItems = allFinances.filter((f) => getItemDate(f).startsWith(currentMonthPrefix));
+              const monthIncomes = monthItems.filter((f) => f.type === 'income');
+              const monthExpenses = monthItems.filter((f) => f.type === 'expense');
+              const mIncome = monthIncomes.reduce((a, f) => a + Number(f.amount || 0), 0);
+              const mExpense = monthExpenses.reduce((a, f) => a + Number(f.amount || 0), 0);
+              const mBalance = mIncome - mExpense;
+              const mSavingsRate = mIncome > 0 ? Math.round((mBalance / mIncome) * 100) : 0;
+
+              // Balanço anual (12 meses do ano selecionado)
+              const annualRows = monthsLabels.map((label, idx) => {
+                const mNum = String(idx + 1).padStart(2, '0');
+                const prefix = `${currentYearStr}-${mNum}`;
+                const items = allFinances.filter((f) => getItemDate(f).startsWith(prefix));
+                const inc = items.filter((f) => f.type === 'income').reduce((a, f) => a + Number(f.amount || 0), 0);
+                const exp = items.filter((f) => f.type === 'expense').reduce((a, f) => a + Number(f.amount || 0), 0);
+                return { label, prefix, inc, exp, bal: inc - exp, count: items.length };
+              });
+              const yearIncome = annualRows.reduce((a, r) => a + r.inc, 0);
+              const yearExpense = annualRows.reduce((a, r) => a + r.exp, 0);
+              const yearBalance = yearIncome - yearExpense;
+              const yearSavingsRate = yearIncome > 0 ? Math.round((yearBalance / yearIncome) * 100) : 0;
+              const maxMonthVal = Math.max(1, ...annualRows.flatMap((r) => [r.inc, r.exp]));
+
+              const expenseByCategory = monthExpenses.reduce((acc, item) => {
                 const cat = inferCategory(item);
                 acc[cat] = (acc[cat] || 0) + Number(item.amount || 0);
                 return acc;
@@ -3984,35 +4178,85 @@
 
               const categoryEntries = Object.entries(expenseByCategory).sort((a, b) => b[1] - a[1]);
               const categoryColors = ['#9c5b52', '#636f68', '#b88b5a', '#7c8b99', '#8c7a9e', '#6f8a7d'];
+              const topCategory = categoryEntries[0];
+
+              // Anos disponíveis
+              const yearsSet = new Set([
+                String(new Date().getFullYear()),
+                String(new Date().getFullYear() - 1),
+                String(new Date().getFullYear() + 1),
+                currentYearStr
+              ]);
+              allFinances.forEach((f) => {
+                const y = getItemDate(f).slice(0, 4);
+                if (y) yearsSet.add(y);
+              });
+              const availableYears = [...yearsSet].sort();
+
+              const [selY, selM] = currentMonthPrefix.split('-');
+              const monthNameDisplay = `${monthsLabels[Math.max(0, Number(selM) - 1)] || ''}/${selY}`;
 
               return (
                 <div className="space-y-5">
-                  <div>
-                    <h1 className="font-serif-title text-3xl font-bold">Finanças</h1>
-                    <p className="text-sm text-muted">Controle suas receitas, despesas e distribuição de gastos por categoria.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h1 className="font-serif-title text-3xl font-bold">Finanças Inteligentes</h1>
+                      <p className="text-sm text-muted">Registro mês a mês, balanço anual detalhado e diagnóstico automático dos seus gastos.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFinanceView('mensal')}
+                        className={`btn-pill text-xs ${financeView === 'mensal' ? 'bg-sage text-white' : 'bg-white border border-borderSoft text-ink'}`}
+                      >
+                        Visão Mensal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFinanceView('anual')}
+                        className={`btn-pill text-xs ${financeView === 'anual' ? 'bg-sage text-white' : 'bg-white border border-borderSoft text-ink'}`}
+                      >
+                        Balanço Anual ({currentYearStr})
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="card p-5">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Receitas</div>
-                      <div className="text-2xl font-bold text-sage mt-1">R$ {totalIncome.toFixed(2)}</div>
+                  {/* Controles de Mês / Ano */}
+                  <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold text-muted">Mês de referência:</span>
+                      <input
+                        type="month"
+                        className="input-soft py-1.5 px-3 w-auto text-xs"
+                        value={currentMonthPrefix}
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          setFinanceMonth(e.target.value);
+                          setFinanceYear(e.target.value.slice(0, 4));
+                          setNewFinance((prev) => ({ ...prev, date: `${e.target.value}-01` }));
+                        }}
+                      />
                     </div>
-                    <div className="card p-5">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Despesas</div>
-                      <div className="text-2xl font-bold text-blushText mt-1">R$ {totalExpense.toFixed(2)}</div>
-                    </div>
-                    <div className="card p-5">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Saldo atual</div>
-                      <div className={`text-2xl font-bold mt-1 ${netBalance >= 0 ? 'text-sage' : 'text-blushText'}`}>
-                        R$ {netBalance.toFixed(2)}
-                      </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold text-muted">Ano do balanço:</span>
+                      <select
+                        className="input-soft py-1.5 px-3 w-auto text-xs"
+                        value={currentYearStr}
+                        onChange={(e) => setFinanceYear(e.target.value)}
+                      >
+                        {availableYears.map((y) => (
+                          <option key={y} value={y}>{y}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
+                  {/* Formulário de lançamento com data */}
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!newFinance.desc.trim() || !newFinance.amount) return;
+                      const entryDate = newFinance.date || `${currentMonthPrefix}-01`;
                       setState((p) => ({
                         ...p,
                         finances: [
@@ -4021,16 +4265,23 @@
                             desc: newFinance.desc.trim(),
                             amount: Number(newFinance.amount),
                             type: newFinance.type,
-                            category: newFinance.category || 'Outros'
+                            category: newFinance.category || 'Outros',
+                            date: entryDate
                           },
-                          ...p.finances
+                          ...(p.finances || [])
                         ]
                       }));
                       setNewFinance({ ...newFinance, desc: '', amount: '' });
                     }}
                     className="card p-5 grid grid-cols-1 md:grid-cols-12 gap-3"
                   >
-                    <input className="input-soft md:col-span-4" placeholder="Descrição..." value={newFinance.desc} onChange={(e) => setNewFinance({ ...newFinance, desc: e.target.value })} />
+                    <input
+                      type="date"
+                      className="input-soft md:col-span-2"
+                      value={newFinance.date || `${currentMonthPrefix}-01`}
+                      onChange={(e) => setNewFinance({ ...newFinance, date: e.target.value })}
+                    />
+                    <input className="input-soft md:col-span-3" placeholder="Descrição..." value={newFinance.desc} onChange={(e) => setNewFinance({ ...newFinance, desc: e.target.value })} />
                     <input type="number" step="0.01" className="input-soft md:col-span-2" placeholder="Valor (R$)" value={newFinance.amount} onChange={(e) => setNewFinance({ ...newFinance, amount: e.target.value })} />
                     <select className="input-soft md:col-span-2" value={newFinance.category} onChange={(e) => setNewFinance({ ...newFinance, category: e.target.value })}>
                       <option>Moradia</option>
@@ -4042,121 +4293,267 @@
                       <option>Renda</option>
                       <option>Outros</option>
                     </select>
-                    <select className="input-soft md:col-span-2" value={newFinance.type} onChange={(e) => setNewFinance({ ...newFinance, type: e.target.value })}>
+                    <select className="input-soft md:col-span-1 text-xs" value={newFinance.type} onChange={(e) => setNewFinance({ ...newFinance, type: e.target.value })}>
                       <option value="expense">Despesa</option>
                       <option value="income">Receita</option>
                     </select>
                     <button type="submit" className="btn-sage md:col-span-2 w-full">Adicionar</button>
                   </form>
 
-                  {/* Gráfico de gastos por categoria */}
-                  <div className="card p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="font-serif-title font-bold text-base">Gastos por categoria</h2>
-                      <span className="text-xs text-muted">{categoryEntries.length} categoria(s)</span>
-                    </div>
-
-                    {categoryEntries.length === 0 ? (
-                      <div className="text-xs text-muted py-4 text-center">Adicione despesas para visualizar o gráfico por categoria.</div>
-                    ) : (
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-                        {/* Barra empilhada de proporção */}
-                        <div className="lg:col-span-5 space-y-3">
-                          <div className="h-6 w-full rounded-full overflow-hidden flex bg-cream border border-borderSoft">
-                            {categoryEntries.map(([cat, val], idx) => {
-                              const pct = totalExpense > 0 ? (val / totalExpense) * 100 : 0;
-                              return (
-                                <div
-                                  key={cat}
-                                  style={{ width: `${Math.max(2, pct)}%`, backgroundColor: categoryColors[idx % categoryColors.length] }}
-                                  title={`${cat}: R$ ${val.toFixed(2)} (${Math.round(pct)}%)`}
-                                />
-                              );
-                            })}
-                          </div>
-                          <div className="flex flex-wrap gap-2 text-[11px]">
-                            {categoryEntries.map(([cat, val], idx) => {
-                              const pct = totalExpense > 0 ? Math.round((val / totalExpense) * 100) : 0;
-                              return (
-                                <span key={cat} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-borderSoft">
-                                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: categoryColors[idx % categoryColors.length] }} />
-                                  <span className="font-medium">{cat}</span>
-                                  <span className="text-muted">{pct}%</span>
-                                </span>
-                              );
-                            })}
+                  {financeView === 'mensal' ? (
+                    <>
+                      {/* KPIs do mês */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Receitas ({monthNameDisplay})</div>
+                          <div className="text-2xl font-bold text-sage mt-1">R$ {mIncome.toFixed(2)}</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Despesas ({monthNameDisplay})</div>
+                          <div className="text-2xl font-bold text-blushText mt-1">R$ {mExpense.toFixed(2)}</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Saldo do mês</div>
+                          <div className={`text-2xl font-bold mt-1 ${mBalance >= 0 ? 'text-sage' : 'text-blushText'}`}>
+                            R$ {mBalance.toFixed(2)}
                           </div>
                         </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Taxa de economia</div>
+                          <div className={`text-2xl font-bold mt-1 ${mSavingsRate >= 20 ? 'text-sage' : mSavingsRate >= 0 ? 'text-ink' : 'text-blushText'}`}>
+                            {mSavingsRate}%
+                          </div>
+                        </div>
+                      </div>
 
-                        {/* Barras horizontais comparativas */}
-                        <div className="lg:col-span-7 space-y-2.5">
-                          {categoryEntries.map(([cat, val], idx) => {
-                            const pct = totalExpense > 0 ? Math.round((val / totalExpense) * 100) : 0;
-                            const maxVal = categoryEntries[0][1] || 1;
-                            const barWidth = Math.max(4, Math.round((val / maxVal) * 100));
-                            return (
-                              <div key={cat} className="space-y-1">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="font-semibold">{cat}</span>
-                                  <span className="text-muted">R$ {val.toFixed(2)} ({pct}%)</span>
+                      {/* Diagnóstico inteligente do mês */}
+                      <div className="card p-5 bg-sageSoft/40 border-sage/25 space-y-2">
+                        <div className="text-xs font-bold text-sage uppercase tracking-wider">Diagnóstico financeiro de {monthNameDisplay}</div>
+                        <p className="text-xs text-ink leading-relaxed">
+                          {mIncome === 0 && mExpense === 0
+                            ? 'Nenhum lançamento registrado neste mês ainda. Adicione suas receitas e despesas acima para receber análises automáticas.'
+                            : mBalance < 0
+                              ? `Atenção: suas despesas superaram as receitas em R$ ${Math.abs(mBalance).toFixed(2)} neste mês.`
+                              : mSavingsRate >= 20
+                                ? `Excelente! Você poupou ${mSavingsRate}% da sua renda neste mês (R$ ${mBalance.toFixed(2)}).`
+                                : `Saldo positivo de R$ ${mBalance.toFixed(2)} (${mSavingsRate}% da renda). Tente chegar a 20% para acelerar sua reserva.`}
+                          {topCategory && mExpense > 0 && (
+                            <> Sua maior categoria de gasto é <strong>{topCategory[0]}</strong> (R$ {topCategory[1].toFixed(2)}, equivalente a {Math.round((topCategory[1] / mExpense) * 100)}% das despesas).</>
+                          )}
+                        </p>
+                      </div>
+
+                      {/* Gráfico de gastos por categoria */}
+                      <div className="card p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="font-serif-title font-bold text-base">Gastos por categoria ({monthNameDisplay})</h2>
+                          <span className="text-xs text-muted">{categoryEntries.length} categoria(s)</span>
+                        </div>
+
+                        {categoryEntries.length === 0 ? (
+                          <div className="text-xs text-muted py-4 text-center">Adicione despesas neste mês para visualizar o gráfico por categoria.</div>
+                        ) : (
+                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+                            <div className="lg:col-span-5 space-y-3">
+                              <div className="h-6 w-full rounded-full overflow-hidden flex bg-cream border border-borderSoft">
+                                {categoryEntries.map(([cat, val], idx) => {
+                                  const pct = mExpense > 0 ? (val / mExpense) * 100 : 0;
+                                  return (
+                                    <div
+                                      key={cat}
+                                      style={{ width: `${Math.max(2, pct)}%`, backgroundColor: categoryColors[idx % categoryColors.length] }}
+                                      title={`${cat}: R$ ${val.toFixed(2)} (${Math.round(pct)}%)`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                              <div className="flex flex-wrap gap-2 text-[11px]">
+                                {categoryEntries.map(([cat, val], idx) => {
+                                  const pct = mExpense > 0 ? Math.round((val / mExpense) * 100) : 0;
+                                  return (
+                                    <span key={cat} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream border border-borderSoft">
+                                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: categoryColors[idx % categoryColors.length] }} />
+                                      <span className="font-medium">{cat}</span>
+                                      <span className="text-muted">{pct}%</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="lg:col-span-7 space-y-2.5">
+                              {categoryEntries.map(([cat, val], idx) => {
+                                const pct = mExpense > 0 ? Math.round((val / mExpense) * 100) : 0;
+                                const maxVal = categoryEntries[0][1] || 1;
+                                const barWidth = Math.max(4, Math.round((val / maxVal) * 100));
+                                return (
+                                  <div key={cat} className="space-y-1">
+                                    <div className="flex items-center justify-between text-xs">
+                                      <span className="font-semibold">{cat}</span>
+                                      <span className="text-muted">R$ {val.toFixed(2)} ({pct}%)</span>
+                                    </div>
+                                    <div className="h-2.5 rounded-full bg-cream overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full transition-all"
+                                        style={{ width: `${barWidth}%`, backgroundColor: categoryColors[idx % categoryColors.length] }}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <div className="card p-5 space-y-3">
+                          <h2 className="font-serif-title font-bold text-base text-sage">Receitas ({monthIncomes.length})</h2>
+                          <div className="space-y-2">
+                            {monthIncomes.map((f) => (
+                              <div key={f.id} className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
+                                <div>
+                                  <div className="font-medium">{f.desc}</div>
+                                  <div className="text-[10px] text-muted">{inferCategory(f)} • {getItemDate(f).split('-').reverse().join('/')}</div>
                                 </div>
-                                <div className="h-2.5 rounded-full bg-cream overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full transition-all"
-                                    style={{ width: `${barWidth}%`, backgroundColor: categoryColors[idx % categoryColors.length] }}
-                                  />
+                                <div className="flex items-center gap-3">
+                                  <strong className="text-sage">+ R$ {Number(f.amount).toFixed(2)}</strong>
+                                  <button type="button" onClick={() => setState((p) => ({ ...p, finances: p.finances.filter((x) => x.id !== f.id) }))} className="text-[#b56b60] hover:text-red-700 cursor-pointer">
+                                    <Icon name="trash" className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               </div>
-                            );
-                          })}
+                            ))}
+                            {monthIncomes.length === 0 && <div className="text-xs text-muted py-4 text-center">Nenhuma receita cadastrada em {monthNameDisplay}.</div>}
+                          </div>
+                        </div>
+
+                        <div className="card p-5 space-y-3">
+                          <h2 className="font-serif-title font-bold text-base text-blushText">Despesas ({monthExpenses.length})</h2>
+                          <div className="space-y-2">
+                            {monthExpenses.map((f) => (
+                              <div key={f.id} className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
+                                <div>
+                                  <div className="font-medium">{f.desc}</div>
+                                  <div className="text-[10px] text-muted">{inferCategory(f)} • {getItemDate(f).split('-').reverse().join('/')}</div>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <strong className="text-blushText">- R$ {Number(f.amount).toFixed(2)}</strong>
+                                  <button type="button" onClick={() => setState((p) => ({ ...p, finances: p.finances.filter((x) => x.id !== f.id) }))} className="text-[#b56b60] hover:text-red-700 cursor-pointer">
+                                    <Icon name="trash" className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                            {monthExpenses.length === 0 && <div className="text-xs text-muted py-4 text-center">Nenhuma despesa cadastrada em {monthNameDisplay}.</div>}
+                          </div>
                         </div>
                       </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                    <div className="card p-5 space-y-3">
-                      <h2 className="font-serif-title font-bold text-base text-sage">Receitas ({incomes.length})</h2>
-                      <div className="space-y-2">
-                        {incomes.map((f) => (
-                          <div key={f.id} className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
-                            <div>
-                              <div className="font-medium">{f.desc}</div>
-                              <div className="text-[10px] text-muted">{inferCategory(f)}</div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <strong className="text-sage">+ R$ {Number(f.amount).toFixed(2)}</strong>
-                              <button type="button" onClick={() => setState((p) => ({ ...p, finances: p.finances.filter((x) => x.id !== f.id) }))} className="text-[#b56b60] hover:text-red-700 cursor-pointer">
-                                <Icon name="trash" className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                    </>
+                  ) : (
+                    <>
+                      {/* KPIs do ano */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Receitas em {currentYearStr}</div>
+                          <div className="text-2xl font-bold text-sage mt-1">R$ {yearIncome.toFixed(2)}</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Despesas em {currentYearStr}</div>
+                          <div className="text-2xl font-bold text-blushText mt-1">R$ {yearExpense.toFixed(2)}</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Saldo anual</div>
+                          <div className={`text-2xl font-bold mt-1 ${yearBalance >= 0 ? 'text-sage' : 'text-blushText'}`}>
+                            R$ {yearBalance.toFixed(2)}
                           </div>
-                        ))}
-                        {incomes.length === 0 && <div className="text-xs text-muted py-4 text-center">Nenhuma receita cadastrada.</div>}
-                      </div>
-                    </div>
-
-                    <div className="card p-5 space-y-3">
-                      <h2 className="font-serif-title font-bold text-base text-blushText">Despesas ({expenses.length})</h2>
-                      <div className="space-y-2">
-                        {expenses.map((f) => (
-                          <div key={f.id} className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
-                            <div>
-                              <div className="font-medium">{f.desc}</div>
-                              <div className="text-[10px] text-muted">{inferCategory(f)}</div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <strong className="text-blushText">- R$ {Number(f.amount).toFixed(2)}</strong>
-                              <button type="button" onClick={() => setState((p) => ({ ...p, finances: p.finances.filter((x) => x.id !== f.id) }))} className="text-[#b56b60] hover:text-red-700 cursor-pointer">
-                                <Icon name="trash" className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Poupança anual</div>
+                          <div className={`text-2xl font-bold mt-1 ${yearSavingsRate >= 20 ? 'text-sage' : yearSavingsRate >= 0 ? 'text-ink' : 'text-blushText'}`}>
+                            {yearSavingsRate}%
                           </div>
-                        ))}
-                        {expenses.length === 0 && <div className="text-xs text-muted py-4 text-center">Nenhuma despesa cadastrada.</div>}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+
+                      {/* Gráfico de barras mês a mês */}
+                      <div className="card p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="font-serif-title font-bold text-base">Evolução mensal de receitas e despesas ({currentYearStr})</h2>
+                          <div className="flex items-center gap-3 text-[11px]">
+                            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sage" />Receitas</span>
+                            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blushText" />Despesas</span>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-6 sm:grid-cols-12 gap-2 items-end h-44 pt-4">
+                          {annualRows.map((row) => (
+                            <button
+                              key={row.prefix}
+                              type="button"
+                              onClick={() => {
+                                setFinanceMonth(row.prefix);
+                                setFinanceView('mensal');
+                              }}
+                              className="flex flex-col items-center gap-1 h-full justify-end cursor-pointer group"
+                              title={`Abrir ${row.label}/${currentYearStr} — Receitas: R$ ${row.inc.toFixed(2)} | Despesas: R$ ${row.exp.toFixed(2)}`}
+                            >
+                              <div className="w-full flex items-end justify-center gap-1 h-32">
+                                <div
+                                  className="w-2 rounded-t bg-sage transition-all group-hover:opacity-80"
+                                  style={{ height: `${row.inc > 0 ? Math.max(8, Math.round((row.inc / maxMonthVal) * 100)) : 2}%` }}
+                                />
+                                <div
+                                  className="w-2 rounded-t bg-blushText transition-all group-hover:opacity-80"
+                                  style={{ height: `${row.exp > 0 ? Math.max(8, Math.round((row.exp / maxMonthVal) * 100)) : 2}%` }}
+                                />
+                              </div>
+                              <span className={`text-[10px] font-medium ${row.prefix === currentMonthPrefix ? 'text-sage font-bold' : 'text-muted'}`}>
+                                {row.label}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Tabela detalhada mês a mês */}
+                      <div className="card p-5 space-y-3">
+                        <h2 className="font-serif-title font-bold text-base">Balanço detalhado mês a mês ({currentYearStr})</h2>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="text-muted border-b border-borderSoft text-[11px] uppercase tracking-wider">
+                                <th className="py-2 pr-3 font-semibold">Mês</th>
+                                <th className="py-2 px-3 font-semibold">Lançamentos</th>
+                                <th className="py-2 px-3 font-semibold text-right">Receitas</th>
+                                <th className="py-2 px-3 font-semibold text-right">Despesas</th>
+                                <th className="py-2 pl-3 font-semibold text-right">Saldo</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {annualRows.map((row) => (
+                                <tr
+                                  key={row.prefix}
+                                  onClick={() => {
+                                    setFinanceMonth(row.prefix);
+                                    setFinanceView('mensal');
+                                  }}
+                                  className="border-b border-borderSoft/50 last:border-0 hover:bg-cream/45 cursor-pointer"
+                                >
+                                  <td className="py-2.5 pr-3 font-semibold text-ink">{row.label}/{currentYearStr}</td>
+                                  <td className="py-2.5 px-3 text-muted">{row.count}</td>
+                                  <td className="py-2.5 px-3 text-right text-sage font-medium">R$ {row.inc.toFixed(2)}</td>
+                                  <td className="py-2.5 px-3 text-right text-blushText font-medium">R$ {row.exp.toFixed(2)}</td>
+                                  <td className={`py-2.5 pl-3 text-right font-bold ${row.bal >= 0 ? 'text-sage' : 'text-blushText'}`}>
+                                    R$ {row.bal.toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })()}
@@ -6194,60 +6591,21 @@
                 </div>
 
                 <div className="card p-6 space-y-3">
-                  <h2 className="font-serif-title font-bold text-base">Notificações do Planner</h2>
+                  <h2 className="font-serif-title font-bold text-base">Assistente Gemini (IA)</h2>
                   <p className="text-xs text-muted">
-                    Receba lembretes nativos do navegador para tarefas, hábitos, etapas de edital e hidratação.
+                    Permite fazer anotações e preenchimentos em linguagem natural pelo botão flutuante <strong>✦ Assistente</strong>.
+                    Aqui na prévia já funciona sem chave; no seu site publicado (GitHub Pages), cole sua chave gratuita do Google AI Studio.
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={requestNotificationPermission} className="btn-sage">
-                      {notifPermission === 'granted' ? 'Permissão ativa' : 'Ativar notificações'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={sendSummaryNotification}
-                      className="btn-pill bg-cream border border-borderSoft text-ink"
-                    >
-                      Enviar resumo agora
-                    </button>
-                    <span className="text-[11px] px-2.5 py-1 rounded-full bg-sageSoft text-sage font-semibold">
-                      Status: {notifPermission === 'granted' ? 'Permitidas' : notifPermission === 'denied' ? 'Bloqueadas' : notifPermission === 'unsupported' ? 'Não suportado' : 'Pendente'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
-                    {[
-                      ['enabled', 'Alertas ativos'],
-                      ['tasks', 'Tarefas pendentes'],
-                      ['habits', 'Hábitos do dia'],
-                      ['examStages', 'Etapas de edital (até 03 dias)'],
-                      ['hydration', 'Meta de água']
-                    ].map(([key, label]) => (
-                      <label
-                        key={key}
-                        className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-borderSoft bg-cream/50 text-xs cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(notificationSettings[key])}
-                          onChange={(e) =>
-                            setState((p) => ({
-                              ...p,
-                              profile: {
-                                ...p.profile,
-                                notifications: {
-                                  ...notificationSettings,
-                                  [key]: e.target.checked
-                                }
-                              }
-                            }))
-                          }
-                          className="accent-[#636f68]"
-                        />
-                        <span>{label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {notifStatus && <div className="text-xs text-sage font-medium">{notifStatus}</div>}
+                  <label className="block text-xs text-muted max-w-md">
+                    Chave da API do Gemini (salva apenas neste navegador)
+                    <input
+                      type="password"
+                      className="input-soft mt-1"
+                      placeholder="AIza..."
+                      value={geminiApiKey}
+                      onChange={(e) => setGeminiApiKey(e.target.value)}
+                    />
+                  </label>
                 </div>
 
                 <div className="card p-6 space-y-3">
@@ -6282,12 +6640,108 @@
               </div>
             )}
           </main>
+
+          {/* Assistente Gemini flutuante */}
+          <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2">
+            {geminiOpen && (
+              <div className="card w-[320px] sm:w-[360px] p-4 shadow-xl space-y-3 border-sage/30">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-full bg-sage text-white flex items-center justify-center">
+                      <Icon name="sparkle" className="w-3.5 h-3.5" />
+                    </span>
+                    <div>
+                      <div className="font-bold text-xs leading-tight">Assistente Gemini</div>
+                      <div className="text-[10px] text-muted">Anota e preenche seu planner</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setGeminiOpen(false)}
+                    className="text-muted hover:text-ink cursor-pointer px-1 text-sm"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <form onSubmit={runGeminiAssistant} className="space-y-2">
+                  <textarea
+                    rows="3"
+                    className="input-soft text-xs resize-none"
+                    placeholder="Ex: gastei R$ 45 no mercado, bebi 500ml de água e agende dentista amanhã às 14h"
+                    value={geminiInput}
+                    onChange={(e) => setGeminiInput(e.target.value)}
+                    disabled={geminiLoading}
+                  />
+                  <button
+                    type="submit"
+                    disabled={geminiLoading || !geminiInput.trim()}
+                    className="btn-sage w-full text-xs py-2 disabled:opacity-50"
+                  >
+                    {geminiLoading ? 'Preenchendo...' : 'Executar no planner'}
+                  </button>
+                </form>
+
+                {geminiFeedback && (
+                  <div className="text-[11px] px-3 py-2 rounded-xl bg-sageSoft text-sage font-medium">
+                    {geminiFeedback}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setGeminiOpen((v) => !v)}
+              className="btn-sage shadow-lg flex items-center gap-2 px-4 py-2.5 text-xs"
+            >
+              <Icon name="sparkle" className="w-4 h-4" />
+              <span>{geminiOpen ? 'Fechar IA' : 'Assistente'}</span>
+            </button>
+          </div>
         </div>
       );
     }
 
+    class ErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, message: '' };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, message: error?.message || String(error) };
+      }
+      componentDidCatch(error) {
+        console.error('Erro capturado pelo ErrorBoundary:', error);
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div style={{ padding: '24px', fontFamily: 'Arial, sans-serif', maxWidth: '640px', margin: '40px auto', background: '#fff', borderRadius: '16px', border: '1px solid #e8e2d8' }}>
+              <h2 style={{ margin: '0 0 8px', color: '#9c5b52' }}>Ops! Algo impediu o carregamento</h2>
+              <p style={{ fontSize: '13px', color: '#7a746c', margin: '0 0 12px' }}>
+                Detalhe técnico: <strong>{this.state.message}</strong>
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                style={{ background: '#636f68', color: '#fff', border: 'none', borderRadius: '9999px', padding: '8px 16px', cursor: 'pointer', fontSize: '13px' }}
+              >
+                Recarregar página
+              </button>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
     const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
+    root.render(
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    );
   </script>
 </body>
 </html>
