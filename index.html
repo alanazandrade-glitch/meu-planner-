@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=Lora:wght@400;500;600;700&family=Merriweather:wght@400;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       theme: {
@@ -838,8 +838,21 @@
               'planner',
               'state'
             );
+            let payloadStr = JSON.stringify(state);
+            const MAX_BYTES = 950000;
+            if (payloadStr.length > MAX_BYTES && state?.profile?.avatar) {
+              const slimState = {
+                ...state,
+                profile: { ...state.profile, avatar: '' }
+              };
+              payloadStr = JSON.stringify(slimState);
+            }
+            if (payloadStr.length > MAX_BYTES) {
+              setCloudStatus('Dados muito grandes para a nuvem (use backup .json)');
+              return;
+            }
             await sync.setDoc(docRef, {
-              payload: JSON.stringify(state),
+              payload: payloadStr,
               updatedAt: new Date().toISOString()
             });
             setCloudStatus(`Salvo na nuvem (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
@@ -1210,19 +1223,49 @@
         reader.readAsText(file);
       };
 
-      useEffect(() => {
-        if (!pomoRunning) return;
-        const timer = setInterval(() => {
-          setPomoSecondsLeft((prev) => {
-            if (prev <= 1) {
-              setPomoRunning(false);
-              return 0;
+      const handleAvatarUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = String(ev.target?.result || '');
+          if (!dataUrl) return;
+          const img = new Image();
+          img.onload = () => {
+            const MAX_SIZE = 256;
+            let { width, height } = img;
+            if (width > height) {
+              if (width > MAX_SIZE) {
+                height = Math.round((height * MAX_SIZE) / width);
+                width = MAX_SIZE;
+              }
+            } else if (height > MAX_SIZE) {
+              width = Math.round((width * MAX_SIZE) / height);
+              height = MAX_SIZE;
             }
-            return prev - 1;
-          });
-        }, 1000);
-        return () => clearInterval(timer);
-      }, [pomoRunning]);
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, width, height);
+              const compressedUrl = canvas.toDataURL('image/jpeg', 0.8);
+              setState((p) => ({
+                ...p,
+                profile: { ...p.profile, avatar: compressedUrl }
+              }));
+            } else {
+              setState((p) => ({
+                ...p,
+                profile: { ...p.profile, avatar: dataUrl }
+              }));
+            }
+          };
+          img.src = dataUrl;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      };
 
       useEffect(() => {
         document.body.classList.toggle('dark-mode', Boolean(state.profile?.darkMode));
@@ -1235,14 +1278,25 @@
           terracotta: { bg: '#f6f0ec', sidebar: '#fbf7f5', accent: '#9c5b52', accentDark: '#7f4740', soft: '#f4e6e3' },
           ocean: { bg: '#eff3f5', sidebar: '#f7f9fa', accent: '#4d6f82', accentDark: '#3c5868', soft: '#e6eff3' },
           olive: { bg: '#f3f4ed', sidebar: '#f9faf5', accent: '#6b7548', accentDark: '#555e38', soft: '#eef0e4' },
-          plum: { bg: '#f4f1f6', sidebar: '#faf8fc', accent: '#755d82', accentDark: '#5d4968', soft: '#efe9f2' }
+          plum: { bg: '#f4f1f6', sidebar: '#faf8fc', accent: '#755d82', accentDark: '#5d4968', soft: '#efe9f2' },
+          rose: { bg: '#f8f1f2', sidebar: '#fcf8f9', accent: '#a86b74', accentDark: '#8b545c', soft: '#f4e7e9' },
+          lavender: { bg: '#f3f2f8', sidebar: '#f9f8fc', accent: '#6e6899', accentDark: '#56507d', soft: '#ecebf5' },
+          cocoa: { bg: '#f5f1ed', sidebar: '#faf7f4', accent: '#785a4a', accentDark: '#5e4538', soft: '#efe7e1' },
+          slate: { bg: '#f0f2f4', sidebar: '#f7f8fa', accent: '#4a5568', accentDark: '#374151', soft: '#e6eaee' },
+          amber: { bg: '#f7f3eb', sidebar: '#fbf9f4', accent: '#a47e3b', accentDark: '#87652c', soft: '#f4ecdb' },
+          eucalyptus: { bg: '#eff5f3', sidebar: '#f6faf9', accent: '#48786d', accentDark: '#375e55', soft: '#e4efec' }
         };
         const pal = palettes[prof.accentColor] || palettes.sage;
 
         const fontMap = {
           arial: 'Arial, Helvetica, sans-serif',
           inter: "'Inter', Arial, sans-serif",
-          georgia: "Georgia, 'Fraunces', serif"
+          jakarta: "'Plus Jakarta Sans', 'Inter', sans-serif",
+          dmsans: "'DM Sans', 'Inter', sans-serif",
+          georgia: "Georgia, 'Fraunces', serif",
+          lora: "'Lora', Georgia, serif",
+          merriweather: "'Merriweather', Georgia, serif",
+          playfair: "'Playfair Display', Georgia, serif"
         };
         const fontStack = fontMap[prof.fontFamily] || fontMap.arial;
 
@@ -1335,9 +1389,17 @@
           {/* HEADER MOBILE */}
           <div className="lg:hidden flex items-center justify-between px-4 py-3 sidebar-panel border-b border-borderSoft sticky top-0 z-30">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm">
-                {(state.profile.name || 'A')[0]}
-              </div>
+              <label
+                className="w-8 h-8 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm overflow-hidden cursor-pointer shrink-0 hover:opacity-90 transition"
+                title="Clique para enviar foto de perfil"
+              >
+                {state.profile.avatar ? (
+                  <img src={state.profile.avatar} alt={state.profile.name || 'Perfil'} className="w-full h-full object-cover" />
+                ) : (
+                  (state.profile.name || 'A')[0]
+                )}
+                <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+              </label>
               <div>
                 <div className="font-serif-title font-bold text-sm leading-tight">Meu Planner</div>
                 <div className="text-[11px] text-muted">{state.profile.subtitle}</div>
@@ -1352,9 +1414,17 @@
           <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} lg:flex flex-col w-full lg:w-[256px] shrink-0 sidebar-panel px-4 py-6 lg:min-h-screen`}>
             <div className="hidden lg:flex items-center justify-between mb-8 px-2">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm shadow-sm">
-                  {(state.profile.name || 'A')[0]}
-                </div>
+                <label
+                  className="w-9 h-9 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm shadow-sm overflow-hidden cursor-pointer shrink-0 hover:opacity-90 transition"
+                  title="Clique para enviar foto de perfil"
+                >
+                  {state.profile.avatar ? (
+                    <img src={state.profile.avatar} alt={state.profile.name || 'Perfil'} className="w-full h-full object-cover" />
+                  ) : (
+                    (state.profile.name || 'A')[0]
+                  )}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                </label>
                 <div>
                   <div className="font-serif-title font-bold text-[15px] leading-tight">Meu Planner</div>
                   <div className="text-[11px] text-muted mt-0.5">{state.profile.subtitle}</div>
@@ -1458,7 +1528,7 @@
                 topRow: (
                   <div key="topRow" className={`${sizeToColSpan(getCardLayout('painel', 'topRow', 0, 'wide').size)}`}>
                     {renderLayoutToolbar('painel', orderedKeys, 'topRow', 0, 'wide')}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div className="rounded-[18px] p-5 bg-sage text-white flex flex-col justify-between min-h-[155px] shadow-sm">
                         <div>
                           <div className="text-[10px] uppercase tracking-widest opacity-80">Contagem regressiva</div>
@@ -1468,15 +1538,6 @@
                           <div className="text-4xl font-bold tracking-tight">{daysLeft} dias</div>
                           <div className="text-[11px] opacity-80 mt-1">Data: {state.countdown.date}</div>
                         </div>
-                      </div>
-
-                      <div className="card p-5 flex flex-col justify-between min-h-[155px]">
-                        <div className="text-[10px] uppercase tracking-widest text-muted font-semibold mb-2">Foco de hoje</div>
-                        <textarea
-                          className="input-soft flex-1 resize-none text-xs leading-relaxed"
-                          value={state.focusToday}
-                          onChange={(e) => setState((prev) => ({ ...prev, focusToday: e.target.value }))}
-                        />
                       </div>
 
                       <div className="card p-5 flex flex-col justify-between min-h-[155px]">
@@ -1964,6 +2025,7 @@
                       <option>Saúde</option>
                       <option>Finanças</option>
                       <option>Casa</option>
+                      <option>Pessoal</option>
                       <option>Geral</option>
                     </select>
                     <input
@@ -1972,12 +2034,28 @@
                       value={newEvent.title}
                       onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
                     />
-                    <button type="submit" className="btn-sage md:col-span-2 w-full">Adicionar</button>
+                    <button type="submit" className="btn-sage md:col-span-2 w-full">
+                      Adicionar
+                    </button>
                   </form>
 
-                  {/* Resumo automático: Tarefas do dia e Atrasadas */}
+                  {/* Resumo automático: Compromissos & Tarefas do dia + Atrasadas */}
                   {(() => {
-                    const todayTasksList = state.tasksToday || [];
+                    const activeDateIso = selectedCalDate || todayIso;
+                    const isViewingToday = activeDateIso === todayIso;
+                    const activeDateEvents = (state.agenda || [])
+                      .filter((ev) => ev.date === activeDateIso)
+                      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+                    const todayTasksList = isViewingToday ? (state.tasksToday || []) : [];
+                    const totalItemsCount = activeDateEvents.length + todayTasksList.length;
+                    const doneItemsCount =
+                      activeDateEvents.filter((ev) => ev.done).length +
+                      todayTasksList.filter((t) => t.done).length;
+                    const activeDateLabel = new Date(`${activeDateIso}T12:00:00`).toLocaleDateString('pt-BR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric'
+                    });
                     const overdueEvents = (state.agenda || [])
                       .filter((ev) => !ev.done && ev.date && ev.date < todayIso)
                       .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
@@ -2043,15 +2121,78 @@
 
                         <div className="lg:col-span-7 grid grid-cols-1 gap-4">
                           <div className="card p-5 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <h2 className="font-serif-title font-bold text-base">Tarefas do dia</h2>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h2 className="font-serif-title font-bold text-base">
+                                  {isViewingToday ? `Compromissos & Tarefas de hoje (${activeDateLabel})` : `Compromissos & Tarefas — ${activeDateLabel}`}
+                                </h2>
+                                <p className="text-[11px] text-muted">
+                                  {selectedCalDate ? 'Exibindo o dia selecionado no calendário.' : 'Clique em qualquer data do calendário para filtrar.'}
+                                </p>
+                              </div>
                               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">
-                                {todayTasksList.filter((t) => t.done).length}/{todayTasksList.length} feitas
+                                {doneItemsCount}/{totalItemsCount} concluídos
                               </span>
                             </div>
-                            <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+
+                            <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                              {activeDateEvents.map((ev) => (
+                                <div key={`ev-${ev.id}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-sage/25 bg-sageSoft/25 text-xs">
+                                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(ev.done)}
+                                      onChange={() =>
+                                        setState((p) => ({
+                                          ...p,
+                                          agenda: (p.agenda || []).map((x) =>
+                                            x.id === ev.id ? { ...x, done: !x.done } : x
+                                          )
+                                        }))
+                                      }
+                                      className="w-4 h-4 accent-[#636f68] rounded shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <div className={`truncate ${ev.done ? 'line-through text-muted' : 'font-semibold text-ink'}`}>
+                                        {ev.title}
+                                      </div>
+                                      <div className="text-[10px] text-sage font-medium">
+                                        Compromisso • {ev.time || 'Sem horário'}
+                                      </div>
+                                    </div>
+                                  </label>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-borderSoft text-muted">
+                                      {ev.tag || 'Geral'}
+                                    </span>
+                                    <a
+                                      href={buildGoogleCalendarUrl(ev)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-[10px] px-2 py-0.5 rounded-full bg-sageSoft text-sage font-semibold hover:bg-sage hover:text-white transition"
+                                      title="Adicionar ao Google Agenda"
+                                    >
+                                      + Google
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setState((p) => ({
+                                          ...p,
+                                          agenda: (p.agenda || []).filter((x) => x.id !== ev.id)
+                                        }))
+                                      }
+                                      className="text-[#b56b60] hover:text-red-700 cursor-pointer px-1"
+                                      title="Excluir compromisso"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+
                               {todayTasksList.map((task) => (
-                                <div key={task.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-borderSoft bg-white/80 text-xs">
+                                <div key={`task-${task.id}`} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-borderSoft bg-white/80 text-xs">
                                   <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
                                     <input
                                       type="checkbox"
@@ -2066,17 +2207,23 @@
                                       }
                                       className="w-4 h-4 accent-[#636f68] rounded shrink-0"
                                     />
-                                    <span className={`truncate ${task.done ? 'line-through text-muted' : 'font-medium text-ink'}`}>
-                                      {task.text}
-                                    </span>
+                                    <div className="min-w-0">
+                                      <div className={`truncate ${task.done ? 'line-through text-muted' : 'font-medium text-ink'}`}>
+                                        {task.text}
+                                      </div>
+                                      <div className="text-[10px] text-muted">Tarefa do dia</div>
+                                    </div>
                                   </label>
                                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream border border-borderSoft text-muted shrink-0">
                                     {task.tag || 'Geral'}
                                   </span>
                                 </div>
                               ))}
-                              {todayTasksList.length === 0 && (
-                                <div className="text-xs text-muted py-3 text-center">Nenhuma tarefa cadastrada para hoje.</div>
+
+                              {totalItemsCount === 0 && (
+                                <div className="text-xs text-muted py-4 text-center">
+                                  Nenhum compromisso ou tarefa para {activeDateLabel}.
+                                </div>
                               )}
                             </div>
                           </div>
@@ -2370,17 +2517,21 @@
                                 </div>
 
                                 {nextImportantStage && (
-                                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-sageSoft border border-sage/30 text-ink text-xs">
                                     <div className="min-w-0">
-                                      <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-700">
+                                      <div className="text-[10px] uppercase tracking-wider font-bold text-sage">
                                         Próxima data importante
                                       </div>
                                       <div className="font-semibold truncate">{nextImportantStage.title}</div>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
-                                      <span className="font-medium text-emerald-800">{nextImportantStage.date}</span>
-                                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
-                                        {nextDiff === 0 ? 'Hoje' : nextDiff !== null && nextDiff > 0 ? `Em ${nextDiff}d` : `Atrasada (${Math.abs(nextDiff || 0)}d)`}
+                                      <span className="font-medium text-muted">{nextImportantStage.date}</span>
+                                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sage text-white">
+                                        {nextDiff === 0
+                                          ? 'Hoje'
+                                          : nextDiff !== null && nextDiff > 0
+                                            ? `Em ${String(nextDiff).padStart(2, '0')} ${nextDiff === 1 ? 'dia' : 'dias'}`
+                                            : `Atrasada (${String(Math.abs(nextDiff || 0)).padStart(2, '0')} ${Math.abs(nextDiff || 0) === 1 ? 'dia' : 'dias'})`}
                                       </span>
                                     </div>
                                   </div>
@@ -2445,13 +2596,14 @@
                                           badgeClass = 'bg-sageSoft text-sage';
                                         } else if (diff !== null) {
                                           if (diff < 0) {
-                                            badgeText = `Atrasada (${Math.abs(diff)}d)`;
+                                            const absDiff = Math.abs(diff);
+                                            badgeText = `Atrasada (${String(absDiff).padStart(2, '0')} ${absDiff === 1 ? 'dia' : 'dias'})`;
                                             badgeClass = 'bg-blush text-blushText';
                                           } else if (diff === 0) {
                                             badgeText = 'Hoje';
                                             badgeClass = 'bg-amber-100 text-amber-800';
                                           } else {
-                                            badgeText = `Em ${diff}d`;
+                                            badgeText = `Em ${String(diff).padStart(2, '0')} ${diff === 1 ? 'dia' : 'dias'}`;
                                             badgeClass = 'bg-cream text-ink';
                                           }
                                         }
@@ -2712,6 +2864,104 @@
                               </div>
                             </div>
 
+                            {/* Vincular esta disciplina a outro(s) edital(is) */}
+                            {(() => {
+                              const linkedNames = contestsList
+                                .filter((ct) =>
+                                  (ct.subjects || []).some(
+                                    (s) =>
+                                      String(s.name || '').trim().toLowerCase() ===
+                                      String(activeSubj.name || '').trim().toLowerCase()
+                                  )
+                                )
+                                .map((ct) => ({ id: ct.id, name: ct.name }));
+
+                              const toggleContestLink = (targetContest) => {
+                                const isLinked = linkedNames.some((ln) => ln.id === targetContest.id);
+                                if (targetContest.id === parentContest.id) return;
+                                setState((p) => ({
+                                  ...p,
+                                  contests: (p.contests || []).map((ct) => {
+                                    if (ct.id !== targetContest.id) return ct;
+                                    if (isLinked) {
+                                      return {
+                                        ...ct,
+                                        subjects: (ct.subjects || []).filter(
+                                          (s) =>
+                                            String(s.name || '').trim().toLowerCase() !==
+                                            String(activeSubj.name || '').trim().toLowerCase()
+                                        )
+                                      };
+                                    }
+                                    return {
+                                      ...ct,
+                                      subjects: [
+                                        ...(ct.subjects || []),
+                                        {
+                                          id: uid(),
+                                          name: activeSubj.name,
+                                          expanded: true,
+                                          topics: (activeSubj.topics || []).map((tp) => ({
+                                            ...tp,
+                                            id: uid()
+                                          }))
+                                        }
+                                      ]
+                                    };
+                                  })
+                                }));
+                              };
+
+                              return (
+                                <div className="p-3.5 rounded-xl bg-cream/60 border border-borderSoft space-y-2.5 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-semibold text-muted">
+                                      Editais vinculados ({linkedNames.length}):
+                                    </span>
+                                    <span className="text-[11px] text-muted">
+                                      Marque ou desmarque para editar os vínculos
+                                    </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-2">
+                                    {contestsList.map((ct) => {
+                                      const isOrigin = ct.id === parentContest.id;
+                                      const isLinked = linkedNames.some((ln) => ln.id === ct.id);
+                                      return (
+                                        <label
+                                          key={ct.id}
+                                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-medium transition ${
+                                            isLinked
+                                              ? 'bg-sageSoft border-sage/40 text-sage'
+                                              : 'bg-white border-borderSoft text-muted hover:border-sage/40'
+                                          } ${isOrigin ? 'cursor-default' : 'cursor-pointer'}`}
+                                          title={
+                                            isOrigin
+                                              ? 'Edital principal desta disciplina'
+                                              : isLinked
+                                                ? 'Clique para desvincular deste edital'
+                                                : 'Clique para vincular a este edital'
+                                          }
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            className="accent-[#636f68]"
+                                            checked={isLinked}
+                                            disabled={isOrigin}
+                                            onChange={() => toggleContestLink(ct)}
+                                          />
+                                          <span>{ct.name}</span>
+                                          {isOrigin && (
+                                            <span className="text-[10px] opacity-75">(principal)</span>
+                                          )}
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+
                             {/* Adicionar tópico individual ou em lote */}
                             <form onSubmit={handleAddTopics} className="space-y-2.5 p-4 rounded-xl bg-cream/60 border border-borderSoft">
                               <div className="flex items-center justify-between gap-2">
@@ -2964,6 +3214,62 @@
                         </select>
                       </div>
 
+                      {/* Adicionar disciplina avulsa (sem precisar estar vinculada a um edital) */}
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const name = String(newSubjectByContest.__avulsa || '').trim();
+                          if (!name) return;
+                          setState((p) => {
+                            const prevContests = p.contests || [];
+                            const generalIdx = prevContests.findIndex((x) => x.isGeneral || x.id === 'geral-avulso');
+                            const newSubj = { id: uid(), name, expanded: true, topics: [] };
+                            if (generalIdx !== -1) {
+                              return {
+                                ...p,
+                                contests: prevContests.map((x, idx) =>
+                                  idx === generalIdx ? { ...x, subjects: [...(x.subjects || []), newSubj] } : x
+                                )
+                              };
+                            }
+                            return {
+                              ...p,
+                              contests: [
+                                ...prevContests,
+                                {
+                                  id: 'geral-avulso',
+                                  name: 'Disciplinas avulsas',
+                                  organ: 'Sem edital vinculado',
+                                  board: '—',
+                                  examDate: '',
+                                  salary: '',
+                                  vacancies: '',
+                                  notes: '',
+                                  isGeneral: true,
+                                  expanded: true,
+                                  showDetails: false,
+                                  subjects: [newSubj]
+                                }
+                              ]
+                            };
+                          });
+                          setNewSubjectByContest((prev) => ({ ...prev, __avulsa: '' }));
+                        }}
+                        className="card p-4 flex flex-wrap items-center gap-2.5"
+                      >
+                        <input
+                          className="input-soft py-2 text-xs flex-1 min-w-[200px]"
+                          placeholder="Nova disciplina (sem edital obrigatório)..."
+                          value={newSubjectByContest.__avulsa || ''}
+                          onChange={(e) =>
+                            setNewSubjectByContest((prev) => ({ ...prev, __avulsa: e.target.value }))
+                          }
+                        />
+                        <button type="submit" className="btn-sage py-2 px-4 text-xs shrink-0">
+                          + Adicionar disciplina
+                        </button>
+                      </form>
+
                       {visibleContests.map((c) => {
                         const subjDraft = newSubjectByContest[c.id] || '';
                         const subjects = c.subjects || [];
@@ -3199,7 +3505,7 @@
                                       <div className="flex items-center gap-2 shrink-0 text-[11px]">
                                         <span className="text-muted">{s.doneT}/{s.totalT} tópicos ({s.prog}%)</span>
                                         <span className={`font-bold px-2 py-0.5 rounded-full ${s.acc === null ? 'bg-cream text-muted' : s.acc >= 75 ? 'bg-sageSoft text-sage' : 'bg-blush text-blushText'}`}>
-                                          {s.acc === null ? 'Sem Q' : `${s.acc}%`}
+                                          {s.acc === null ? 'Sem questões' : `${s.acc}%`}
                                         </span>
                                       </div>
                                     </div>
@@ -3240,7 +3546,7 @@
                                   <div className="min-w-0">
                                     <div className="font-semibold text-ink truncate">{t.title}</div>
                                     <div className="text-[10px] text-muted truncate">
-                                      {t.subjectName} • {t.q} Q / {t.c} acertos
+                                      {t.subjectName} • {t.q} {t.q === 1 ? 'questão' : 'questões'} / {t.c} {t.c === 1 ? 'acerto' : 'acertos'}
                                     </div>
                                   </div>
                                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${t.acc !== null && t.acc < 75 ? 'bg-blush text-blushText' : 'bg-white border border-borderSoft text-muted'}`}>
@@ -4950,7 +5256,7 @@
                             </div>
 
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-muted">Mês: <strong className="text-ink">{monthDoneCount}/{target} dias</strong> • Streak: <strong className="text-sage">{streak}d</strong></span>
+                              <span className="text-muted">Mês: <strong className="text-ink">{monthDoneCount}/{target} dias</strong> • Sequência: <strong className="text-sage">{String(streak).padStart(2, '0')} {streak === 1 ? 'dia' : 'dias'}</strong></span>
                               <span className="font-bold text-sage">{prog}%</span>
                             </div>
                             <div className="h-2 rounded-full bg-cream overflow-hidden">
@@ -5732,6 +6038,37 @@
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   <div className="card p-6 space-y-4">
                     <h2 className="font-serif-title font-bold text-base">Perfil & Prova Principal</h2>
+                    <div className="flex items-center gap-3.5 pb-2 border-b border-borderSoft">
+                      <label
+                        className="w-14 h-14 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-xl overflow-hidden cursor-pointer shrink-0 hover:opacity-90 transition shadow-sm"
+                        title="Clique para alterar a foto de perfil"
+                      >
+                        {state.profile.avatar ? (
+                          <img src={state.profile.avatar} alt={state.profile.name || 'Perfil'} className="w-full h-full object-cover" />
+                        ) : (
+                          (state.profile.name || 'A')[0]
+                        )}
+                        <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                      </label>
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-medium text-ink">Foto de perfil</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="btn-pill bg-sage text-white text-xs cursor-pointer py-1 px-3">
+                            Escolher foto
+                            <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                          </label>
+                          {state.profile.avatar && (
+                            <button
+                              type="button"
+                              onClick={() => setState((p) => ({ ...p, profile: { ...p.profile, avatar: '' } }))}
+                              className="btn-pill bg-cream text-blushText text-xs py-1 px-3"
+                            >
+                              Remover
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                     <label className="block text-xs text-muted">
                       Seu nome
                       <input className="input-soft mt-1" value={state.profile.name} onChange={(e) => setState((p) => ({ ...p, profile: { ...p.profile, name: e.target.value } }))} />
@@ -5788,7 +6125,13 @@
                           { id: 'terracotta', label: 'Terracota', dot: '#9c5b52' },
                           { id: 'ocean', label: 'Azul Névoa', dot: '#4d6f82' },
                           { id: 'olive', label: 'Oliva', dot: '#6b7548' },
-                          { id: 'plum', label: 'Ameixa', dot: '#755d82' }
+                          { id: 'plum', label: 'Ameixa', dot: '#755d82' },
+                          { id: 'rose', label: 'Rosa Antigo', dot: '#a86b74' },
+                          { id: 'lavender', label: 'Lavanda', dot: '#6e6899' },
+                          { id: 'cocoa', label: 'Cacau / Café', dot: '#785a4a' },
+                          { id: 'slate', label: 'Ardósia', dot: '#4a5568' },
+                          { id: 'amber', label: 'Mostarda / Areia', dot: '#a47e3b' },
+                          { id: 'eucalyptus', label: 'Eucalipto', dot: '#48786d' }
                         ].map((c) => (
                           <button
                             key={c.id}
@@ -5809,7 +6152,12 @@
                         {[
                           { id: 'arial', label: 'Arial (Clean)' },
                           { id: 'inter', label: 'Inter' },
-                          { id: 'georgia', label: 'Georgia (Serifa)' }
+                          { id: 'jakarta', label: 'Plus Jakarta Sans' },
+                          { id: 'dmsans', label: 'DM Sans' },
+                          { id: 'georgia', label: 'Georgia (Serifa)' },
+                          { id: 'lora', label: 'Lora (Elegante)' },
+                          { id: 'merriweather', label: 'Merriweather' },
+                          { id: 'playfair', label: 'Playfair Display' }
                         ].map((f) => (
                           <button
                             key={f.id}
@@ -5871,7 +6219,7 @@
                       ['enabled', 'Alertas ativos'],
                       ['tasks', 'Tarefas pendentes'],
                       ['habits', 'Hábitos do dia'],
-                      ['examStages', 'Etapas de edital (≤3d)'],
+                      ['examStages', 'Etapas de edital (até 03 dias)'],
                       ['hydration', 'Meta de água']
                     ].map(([key, label]) => (
                       <label
