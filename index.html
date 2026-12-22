@@ -596,12 +596,55 @@
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return applyDailyRollover(DEFAULT_STATE, getLocalDateISO());
+        if (!raw) return applyDailyRollover({ ...DEFAULT_STATE, lastModifiedAt: 0 }, getLocalDateISO());
         const parsed = JSON.parse(raw);
-        return applyDailyRollover({ ...DEFAULT_STATE, ...parsed }, getLocalDateISO());
+        if (!parsed || typeof parsed !== 'object') {
+          return applyDailyRollover({ ...DEFAULT_STATE, lastModifiedAt: 0 }, getLocalDateISO());
+        }
+        return applyDailyRollover(mergePlannerState(DEFAULT_STATE, parsed), getLocalDateISO());
       } catch {
-        return applyDailyRollover(DEFAULT_STATE, getLocalDateISO());
+        return applyDailyRollover({ ...DEFAULT_STATE, lastModifiedAt: 0 }, getLocalDateISO());
       }
+    }
+
+    function mergePlannerState(base, incoming) {
+      if (!incoming || typeof incoming !== 'object') return { ...base };
+      const merged = {
+        ...base,
+        ...incoming,
+        profile: { ...(base.profile || {}), ...(incoming.profile || {}) },
+        countdown: { ...(base.countdown || {}), ...(incoming.countdown || {}) },
+        health: {
+          ...(base.health || {}),
+          ...(incoming.health || {}),
+          cycle: {
+            ...((base.health && base.health.cycle) || {}),
+            ...((incoming.health && incoming.health.cycle) || {})
+          }
+        },
+        studyCycle: {
+          ...(base.studyCycle || {}),
+          ...(incoming.studyCycle || {})
+        },
+        studyTimeBySubject: {
+          ...(incoming.studyTimeBySubject || {})
+        },
+        lastModifiedAt: Number(incoming.lastModifiedAt || base.lastModifiedAt || 0)
+      };
+      const arrayKeys = [
+        'dailyLogs', 'tasksToday', 'habits', 'agenda', 'annualPlan',
+        'studies', 'studyPdfs', 'essays', 'simulations', 'contests',
+        'finances', 'homeMarket', 'homeRooms', 'homeWishlist', 'media',
+        'wheelOfLife', 'goals'
+      ];
+      for (const k of arrayKeys) {
+        if (Array.isArray(incoming[k])) {
+          merged[k] = incoming[k];
+        } else if (!Array.isArray(merged[k])) {
+          merged[k] = base[k] || [];
+        }
+      }
+      return merged;
     }
 
     // Ícones SVG minimalistas idênticos ao estilo do print
@@ -750,6 +793,7 @@
       });
       const isRemoteUpdateRef = useRef(false);
       const saveTimerRef = useRef(null);
+      const lastLocalEditRef = useRef(Number(state?.lastModifiedAt || 0));
       const [notifPermission, setNotifPermission] = useState(() =>
         typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
       );
@@ -764,7 +808,15 @@
       });
 
       useEffect(() => {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+        try {
+          const stamped = {
+            ...state,
+            lastModifiedAt: Number(state?.lastModifiedAt || Date.now())
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
+        } catch (err) {
+          console.warn('Falha ao salvar no localStorage:', err);
+        }
       }, [state]);
 
       useEffect(() => {
@@ -801,8 +853,18 @@
               if (!data || !data.payload) return;
               try {
                 const parsed = typeof data.payload === 'string' ? JSON.parse(data.payload) : data.payload;
+                const remoteTs = Number(parsed?.lastModifiedAt || Date.parse(data.updatedAt || '') || 0);
+                const localTs = Number(lastLocalEditRef.current || 0);
+
+                // Evita sobrescrever alterações locais recentes com snapshot remoto mais antigo ou vazio
+                if (remoteTs > 0 && localTs > remoteTs + 1500) {
+                  return;
+                }
+
+                const mergedRemote = applyDailyRollover(mergePlannerState(DEFAULT_STATE, parsed), getLocalDateISO());
                 isRemoteUpdateRef.current = true;
-                setState(applyDailyRollover({ ...DEFAULT_STATE, ...parsed }, getLocalDateISO()));
+                lastLocalEditRef.current = Math.max(remoteTs, localTs);
+                setState(mergedRemote);
                 setCloudStatus(`Atualizado (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
               } catch (e) {
                 console.error('Erro ao ler dados da nuvem:', e);
@@ -906,6 +968,9 @@
           return;
         }
 
+        const nowTs = Date.now();
+        lastLocalEditRef.current = nowTs;
+
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(async () => {
           try {
@@ -918,12 +983,13 @@
               'planner',
               'state'
             );
-            let payloadStr = JSON.stringify(state);
+            const stampedState = { ...state, lastModifiedAt: nowTs };
+            let payloadStr = JSON.stringify(stampedState);
             const MAX_BYTES = 950000;
             if (payloadStr.length > MAX_BYTES && state?.profile?.avatar) {
               const slimState = {
-                ...state,
-                profile: { ...state.profile, avatar: '' }
+                ...stampedState,
+                profile: { ...stampedState.profile, avatar: '' }
               };
               payloadStr = JSON.stringify(slimState);
             }
@@ -933,7 +999,7 @@
             }
             await sync.setDoc(docRef, {
               payload: payloadStr,
-              updatedAt: new Date().toISOString()
+              updatedAt: new Date(nowTs).toISOString()
             });
             setCloudStatus(`Salvo na nuvem (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
           } catch (err) {
