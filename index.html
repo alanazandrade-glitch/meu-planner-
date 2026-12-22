@@ -50,8 +50,12 @@
     .card {
       background: #ffffff;
       border: 1px solid #e8e2d8;
-      border-radius: 18px;
-      box-shadow: 0 2px 10px rgba(45, 43, 40, 0.03);
+      border-radius: 20px;
+      box-shadow: 0 2px 12px rgba(45, 43, 40, 0.035);
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .card:hover {
+      box-shadow: 0 6px 20px rgba(45, 43, 40, 0.055);
     }
     body.dark-mode .card {
       background: #252826;
@@ -65,6 +69,21 @@
     body.dark-mode .sidebar-panel {
       background: #202321;
       border-color: #363b38;
+    }
+    .nav-group-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8f887f;
+      padding: 0 14px;
+      margin-bottom: 6px;
+    }
+    body.dark-mode .nav-group-label {
+      color: #9ba39e;
+    }
+    .nav-item-active {
+      box-shadow: 0 4px 12px rgba(99, 111, 104, 0.22);
     }
     .input-soft {
       width: 100%;
@@ -115,6 +134,40 @@
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__CLOUD_SYNC__ = {
+      ready: false,
+      app: null,
+      db: null,
+      auth: null,
+      doc,
+      onSnapshot,
+      setDoc,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'meu-planner-alana',
+      initialAuthToken: typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null
+    };
+
+    try {
+      const cfg = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+      if (cfg && cfg.apiKey) {
+        const app = initializeApp(cfg);
+        window.__CLOUD_SYNC__.app = app;
+        window.__CLOUD_SYNC__.db = getFirestore(app);
+        window.__CLOUD_SYNC__.auth = getAuth(app);
+        window.__CLOUD_SYNC__.ready = true;
+      }
+    } catch (err) {
+      console.warn('Cloud sync não inicializado:', err);
+    }
+  </script>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef } = React;
@@ -582,19 +635,20 @@
     }
 
     const NAV_ITEMS = [
-      { id: 'painel', label: 'Meu painel', icon: 'panel' },
-      { id: 'agenda', label: 'Agenda', icon: 'agenda' },
-      { id: 'anual', label: 'Planejamento anual', icon: 'annual' },
-      { id: 'estudos', label: 'Estudos', icon: 'studies' },
-      { id: 'financas', label: 'Finanças', icon: 'finances' },
-      { id: 'saude', label: 'Saúde e treinos', icon: 'health' },
-      { id: 'casa', label: 'Casa e mercado', icon: 'home' },
-      { id: 'habitos', label: 'Hábitos', icon: 'habits' },
-      { id: 'leituras', label: 'Leituras & Filmes', icon: 'media' },
-      { id: 'metas', label: 'Metas', icon: 'goals' },
-      { id: 'evolucao', label: 'Minha evolução', icon: 'evolution' },
-      { id: 'config', label: 'Configurações', icon: 'settings' }
+      { id: 'painel', label: 'Meu painel', icon: 'panel', group: 'Principal' },
+      { id: 'agenda', label: 'Agenda', icon: 'agenda', group: 'Principal' },
+      { id: 'anual', label: 'Planejamento anual', icon: 'annual', group: 'Principal' },
+      { id: 'estudos', label: 'Estudos', icon: 'studies', group: 'Foco & Evolução' },
+      { id: 'metas', label: 'Metas', icon: 'goals', group: 'Foco & Evolução' },
+      { id: 'evolucao', label: 'Minha evolução', icon: 'evolution', group: 'Foco & Evolução' },
+      { id: 'habitos', label: 'Hábitos', icon: 'habits', group: 'Rotina & Bem-estar' },
+      { id: 'saude', label: 'Saúde e treinos', icon: 'health', group: 'Rotina & Bem-estar' },
+      { id: 'financas', label: 'Finanças', icon: 'finances', group: 'Vida & Casa' },
+      { id: 'casa', label: 'Casa e mercado', icon: 'home', group: 'Vida & Casa' },
+      { id: 'leituras', label: 'Leituras & Filmes', icon: 'media', group: 'Vida & Casa' },
+      { id: 'config', label: 'Configurações', icon: 'settings', group: 'Sistema' }
     ];
+    const NAV_GROUPS = ['Principal', 'Foco & Evolução', 'Rotina & Bem-estar', 'Vida & Casa', 'Sistema'];
 
     function App() {
       const [state, setState] = useState(loadState);
@@ -626,6 +680,7 @@
       const [pomoRunning, setPomoRunning] = useState(false);
       const [pomoSessionLabel, setPomoSessionLabel] = useState('Foco intenso');
       const [pomoSubject, setPomoSubject] = useState('');
+      const [pomoTopic, setPomoTopic] = useState('');
       const [manualMinutes, setManualMinutes] = useState('');
       const [newPdf, setNewPdf] = useState({ title: '', subject: '', url: '', notes: '' });
       const [newStageByContest, setNewStageByContest] = useState({});
@@ -644,7 +699,7 @@
       const [editingRoomPhotoId, setEditingRoomPhotoId] = useState(null);
       const [newWish, setNewWish] = useState({ name: '', room: 'Sala de Estar', price: '', image: '', link: '' });
       const [newHabit, setNewHabit] = useState({ title: '', category: 'Saúde', targetDays: 21, linkedGoalId: '' });
-      const [newMedia, setNewMedia] = useState({ title: '', author: '', genre: '', type: 'Livro', status: 'Quero ver', progress: 0, rating: 0, cover: '', notes: '' });
+      const [newMedia, setNewMedia] = useState({ title: '', author: '', genre: '', type: 'Livro', status: 'Quero ver', progress: 0, totalPages: '', pagesRead: '', rating: 0, cover: '', notes: '' });
       const [mediaFilter, setMediaFilter] = useState('Todos');
       const [newGoal, setNewGoal] = useState({ title: '', area: 'Pessoal', priority: 'Média', deadline: '', unit: '%', currentValue: 0, targetValue: 100, notes: '' });
       const [newGoalStep, setNewGoalStep] = useState({});
@@ -656,6 +711,10 @@
       const [confirmReset, setConfirmReset] = useState(false);
       const [importStatus, setImportStatus] = useState('');
       const [notifStatus, setNotifStatus] = useState('');
+      const [cloudStatus, setCloudStatus] = useState('Conectando...');
+      const [cloudUser, setCloudUser] = useState(null);
+      const isRemoteUpdateRef = useRef(false);
+      const saveTimerRef = useRef(null);
       const [notifPermission, setNotifPermission] = useState(() =>
         typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
       );
@@ -674,45 +733,109 @@
       }, [state]);
 
       useEffect(() => {
-        const checkDayChange = () => {
-          const currentIso = getLocalDateISO();
-          setTodayIso((prev) => {
-            if (prev === currentIso) return prev;
-            const [y, m] = currentIso.split('-').map(Number);
-            setCalMonth(new Date(y, m - 1, 1));
-            setNewEvent((ev) => ({ ...ev, date: currentIso }));
-            return currentIso;
-          });
-          setState((prev) => {
-            if (prev.lastActiveDate === currentIso) return prev;
-            return applyDailyRollover(prev, currentIso);
-          });
+        const sync = window.__CLOUD_SYNC__;
+        if (!sync || !sync.ready || !sync.auth || !sync.db) {
+          setCloudStatus('Sincronização local (sem nuvem configurada)');
+          return;
+        }
+
+        let unsubscribeDoc = null;
+        let cancelled = false;
+
+        const initAuthAndListen = async () => {
+          try {
+            if (sync.initialAuthToken) {
+              await sync.signInWithCustomToken(sync.auth, sync.initialAuthToken);
+            } else {
+              await sync.signInAnonymously(sync.auth);
+            }
+          } catch (err) {
+            console.error('Erro na autenticação em nuvem:', err);
+            if (!cancelled) setCloudStatus('Falha ao autenticar na nuvem');
+            return;
+          }
+
+          if (cancelled) return;
+          const user = sync.auth.currentUser;
+          if (!user) return;
+          setCloudUser(user);
+          setCloudStatus('Sincronizado em tempo real');
+
+          const docRef = sync.doc(
+            sync.db,
+            'artifacts',
+            sync.appId,
+            'users',
+            user.uid,
+            'planner',
+            'state'
+          );
+
+          unsubscribeDoc = sync.onSnapshot(
+            docRef,
+            (snap) => {
+              if (!snap.exists()) return;
+              const data = snap.data();
+              if (!data || !data.payload) return;
+              try {
+                const parsed = typeof data.payload === 'string' ? JSON.parse(data.payload) : data.payload;
+                isRemoteUpdateRef.current = true;
+                setState(applyDailyRollover({ ...DEFAULT_STATE, ...parsed }, getLocalDateISO()));
+                setCloudStatus(`Atualizado (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
+              } catch (e) {
+                console.error('Erro ao ler dados da nuvem:', e);
+              }
+            },
+            (err) => {
+              console.error('Erro no listener de nuvem:', err);
+              setCloudStatus('Erro ao ouvir alterações da nuvem');
+            }
+          );
         };
 
-        // Agenda a virada exata para às 00:00:01 local
-        let midnightTimer = null;
-        const scheduleMidnightRollover = () => {
-          const now = new Date();
-          const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0);
-          const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - now.getTime());
-          midnightTimer = setTimeout(() => {
-            checkDayChange();
-            scheduleMidnightRollover();
-          }, msUntilMidnight);
-        };
+        initAuthAndListen();
 
-        checkDayChange();
-        scheduleMidnightRollover();
-        const interval = setInterval(checkDayChange, 60 * 1000);
-        window.addEventListener('focus', checkDayChange);
-        document.addEventListener('visibilitychange', checkDayChange);
         return () => {
-          if (midnightTimer) clearTimeout(midnightTimer);
-          clearInterval(interval);
-          window.removeEventListener('focus', checkDayChange);
-          document.removeEventListener('visibilitychange', checkDayChange);
+          cancelled = true;
+          if (unsubscribeDoc) unsubscribeDoc();
         };
       }, []);
+
+      useEffect(() => {
+        const sync = window.__CLOUD_SYNC__;
+        if (!sync || !sync.ready || !sync.db || !cloudUser) return;
+        if (isRemoteUpdateRef.current) {
+          isRemoteUpdateRef.current = false;
+          return;
+        }
+
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(async () => {
+          try {
+            const docRef = sync.doc(
+              sync.db,
+              'artifacts',
+              sync.appId,
+              'users',
+              cloudUser.uid,
+              'planner',
+              'state'
+            );
+            await sync.setDoc(docRef, {
+              payload: JSON.stringify(state),
+              updatedAt: new Date().toISOString()
+            });
+            setCloudStatus(`Salvo na nuvem (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
+          } catch (err) {
+            console.error('Erro ao salvar na nuvem:', err);
+            setCloudStatus('Erro ao salvar na nuvem');
+          }
+        }, 700);
+
+        return () => {
+          if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        };
+      }, [state, cloudUser]);
 
       useEffect(() => {
         try { localStorage.setItem('meu_planner_card_layouts_v1', JSON.stringify(cardLayouts)); } catch {}
@@ -941,6 +1064,59 @@
         return Math.round(list.reduce((a, s) => a + Number(s.progress || 0), 0) / list.length);
       }, [state.studies]);
 
+      const todayStudyMinutes = useMemo(
+        () => Object.values(state.studyTimeBySubject || {}).reduce((acc, v) => acc + Number(v || 0), 0),
+        [state.studyTimeBySubject]
+      );
+
+      const smartBrief = useMemo(() => {
+        const h = state.health || DEFAULT_STATE.health;
+        const totalTasks = (state.tasksToday || []).length;
+        const pendingTasks = totalTasks - tasksDoneCount;
+        const totalHabits = (state.habits || []).length;
+        const pendingHabits = totalHabits - habitsDoneCount;
+        const waterL = Number(h.water || 0);
+        const waterGoalL = Math.max(0.5, Number(h.waterGoal || 2));
+        const sleepH = Number(h.sleep || 0);
+        const sleepGoalH = Math.max(1, Number(h.sleepGoal || 8));
+        const workoutsList = h.workouts || [];
+        const workoutDone = workoutsList.some((w) => w.done);
+
+        const taskRatio = totalTasks ? tasksDoneCount / totalTasks : 0;
+        const habitRatio = totalHabits ? habitsDoneCount / totalHabits : 0;
+        const waterRatio = Math.min(1, waterL / waterGoalL);
+        const sleepRatio = Math.min(1, sleepH / sleepGoalH);
+        const studyRatio = Math.min(1, todayStudyMinutes / 120);
+        const workoutRatio = workoutDone ? 1 : 0;
+
+        const score = Math.round(
+          (taskRatio * 0.25 + habitRatio * 0.2 + waterRatio * 0.15 + sleepRatio * 0.15 + studyRatio * 0.15 + workoutRatio * 0.1) * 100
+        );
+
+        const tips = [];
+        if (pendingExamStages.length > 0) {
+          tips.push(`Atenção: ${pendingExamStages.length} etapa(s) de edital próxima(s) ou atrasada(s).`);
+        }
+        if (waterRatio < 0.7) {
+          tips.push(`Hidratação em ${Math.round(waterRatio * 100)}%: tome +250ml nas próximas horas.`);
+        }
+        if (todayStudyMinutes < 50) {
+          tips.push('Ainda há pouco tempo de foco registrado hoje — um Pomodoro de 25min já destrava o ritmo.');
+        }
+        if (pendingTasks > 0) {
+          tips.push(`Faltam ${pendingTasks} tarefa(s) e ${pendingHabits} hábito(s) para fechar o dia.`);
+        }
+        if (sleepH > 0 && sleepH < sleepGoalH - 1) {
+          tips.push(`Sono abaixo da meta (${sleepH}h/${sleepGoalH}h): priorize pausas curtas hoje.`);
+        }
+        if (!tips.length) {
+          tips.push('Dia excelente! Todos os pilares essenciais estão em ótimo equilíbrio.');
+        }
+
+        const label = score >= 80 ? 'Alta performance' : score >= 50 ? 'Bom ritmo' : 'Dia em construção';
+        return { score, label, tips, pendingTasks, pendingHabits, waterRatio, sleepRatio };
+      }, [state.health, state.tasksToday, state.habits, tasksDoneCount, habitsDoneCount, todayStudyMinutes, pendingExamStages.length]);
+
       const formatTimer = (sec) => {
         const m = Math.floor(Math.max(0, sec) / 60);
         const s = Math.max(0, sec) % 60;
@@ -1156,77 +1332,99 @@
           </div>
 
           {/* BARRA LATERAL */}
-          <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} lg:flex flex-col w-full lg:w-[240px] shrink-0 sidebar-panel p-4 lg:min-h-screen`}>
-            <div className="hidden lg:flex items-center justify-between mb-6 px-1">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm">
+          <aside className={`${mobileMenuOpen ? 'block' : 'hidden'} lg:flex flex-col w-full lg:w-[256px] shrink-0 sidebar-panel px-4 py-6 lg:min-h-screen`}>
+            <div className="hidden lg:flex items-center justify-between mb-8 px-2">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-sage text-white flex items-center justify-center font-serif-title font-bold text-sm shadow-sm">
                   {(state.profile.name || 'A')[0]}
                 </div>
                 <div>
-                  <div className="font-serif-title font-bold text-sm leading-tight">Meu Planner</div>
-                  <div className="text-[11px] text-muted">{state.profile.subtitle}</div>
+                  <div className="font-serif-title font-bold text-[15px] leading-tight">Meu Planner</div>
+                  <div className="text-[11px] text-muted mt-0.5">{state.profile.subtitle}</div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setState((p) => ({ ...p, profile: { ...p.profile, darkMode: !p.profile.darkMode } }))}
-                className="w-8 h-8 rounded-full border border-borderSoft bg-white flex items-center justify-center text-muted hover:text-ink cursor-pointer"
+                className="w-8 h-8 rounded-full border border-borderSoft bg-white flex items-center justify-center text-muted hover:text-ink cursor-pointer transition"
                 title="Alternar tema"
               >
                 <Icon name={state.profile.darkMode ? 'sun' : 'moon'} className="w-4 h-4" />
               </button>
             </div>
 
-            <nav className="space-y-1 flex-1">
-              {NAV_ITEMS.map((item) => {
-                const active = activeTab === item.id;
+            <nav className="space-y-5 flex-1">
+              {NAV_GROUPS.map((groupName) => {
+                const itemsInGroup = NAV_ITEMS.filter((item) => item.group === groupName);
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-[13px] font-medium transition cursor-pointer ${
-                      active
-                        ? 'bg-sage text-white shadow-sm'
-                        : 'text-muted hover:text-ink hover:bg-black/5'
-                    }`}
-                  >
-                    <Icon name={item.icon} className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
+                  <div key={groupName}>
+                    <div className="nav-group-label">{groupName}</div>
+                    <div className="space-y-1">
+                      {itemsInGroup.map((item) => {
+                        const active = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveTab(item.id);
+                              setMobileMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-full text-[13px] font-medium transition cursor-pointer ${
+                              active
+                                ? 'bg-sage text-white nav-item-active'
+                                : 'text-muted hover:text-ink hover:bg-black/5'
+                            }`}
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon name={item.icon} className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                            {active && <span className="w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </nav>
           </aside>
 
           {/* CONTEÚDO PRINCIPAL */}
-          <main className={`flex-1 px-4 py-6 lg:px-8 lg:py-8 w-full mx-auto ${state.profile.fullWidth !== false ? 'max-w-full' : 'max-w-[1160px]'}`}>
-            {/* Barra de personalização manual de cards */}
-            <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
-              {customizeLayout && (
+          <main className={`flex-1 px-5 py-7 lg:px-10 lg:py-10 w-full mx-auto ${state.profile.fullWidth !== false ? 'max-w-full' : 'max-w-[1200px]'}`}>
+            {/* Barra superior com contexto da página e personalização de cards */}
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-7 pb-4 border-b border-borderSoft/80">
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <span>Meu Planner</span>
+                <span>/</span>
+                <span className="font-semibold text-ink">
+                  {(NAV_ITEMS.find((n) => n.id === activeTab) || {}).label || 'Meu painel'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {customizeLayout && (
+                  <button
+                    type="button"
+                    onClick={() => resetTabLayout(activeTab)}
+                    className="btn-pill bg-cream border border-borderSoft text-ink text-xs"
+                  >
+                    Resetar cards desta aba
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => resetTabLayout(activeTab)}
-                  className="btn-pill bg-cream border border-borderSoft text-ink text-xs"
+                  onClick={() => setCustomizeLayout((v) => !v)}
+                  className={`btn-pill text-xs flex items-center gap-1.5 border ${
+                    customizeLayout
+                      ? 'bg-sage text-white border-sage'
+                      : 'bg-white border-borderSoft text-ink hover:bg-cream'
+                  }`}
                 >
-                  Resetar cards desta aba
+                  <Icon name="pencil" className="w-3.5 h-3.5" />
+                  <span>{customizeLayout ? 'Concluir layout' : 'Personalizar cards'}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setCustomizeLayout((v) => !v)}
-                className={`btn-pill text-xs flex items-center gap-1.5 border ${
-                  customizeLayout
-                    ? 'bg-sage text-white border-sage'
-                    : 'bg-white border-borderSoft text-ink hover:bg-cream'
-                }`}
-              >
-                <Icon name="pencil" className="w-3.5 h-3.5" />
-                <span>{customizeLayout ? 'Concluir layout' : 'Personalizar cards'}</span>
-              </button>
+              </div>
             </div>
 
             {activeTab === 'painel' && (() => {
@@ -1596,6 +1794,32 @@
                     </button>
                   </div>
 
+                  {/* Briefing Inteligente do Dia */}
+                  <div className="card p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div className="lg:col-span-4 flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-2xl bg-sageSoft border border-sage/25 flex flex-col items-center justify-center shrink-0">
+                        <span className="text-xl font-bold text-sage leading-none">{smartBrief.score}%</span>
+                        <span className="text-[9px] uppercase tracking-wider text-muted mt-0.5">Índice</span>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Briefing inteligente</div>
+                        <div className="font-serif-title font-bold text-base text-ink">{smartBrief.label}</div>
+                        <div className="text-[11px] text-muted mt-0.5">
+                          Foco hoje: <strong className="text-sage">{formatStudyMinutes(todayStudyMinutes)}</strong> • {tasksDoneCount}/{state.tasksToday.length} tarefas
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-8 flex flex-col gap-1.5 lg:border-l lg:border-borderSoft lg:pl-5">
+                      {smartBrief.tips.slice(0, 3).map((tip, idx) => (
+                        <div key={idx} className="text-xs text-ink flex items-start gap-2">
+                          <span className="w-1.5 h-1.5 rounded-full bg-sage mt-1.5 shrink-0" />
+                          <span>{tip}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                     {orderedKeys.map((k) => sectionMap[k])}
                   </div>
@@ -1734,140 +1958,169 @@
                     <button type="submit" className="btn-sage md:col-span-2 w-full">Adicionar</button>
                   </form>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-5 card p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <button
-                          type="button"
-                          onClick={() => setCalMonth(new Date(year, month - 1, 1))}
-                          className="w-8 h-8 rounded-full border border-borderSoft bg-white hover:bg-cream cursor-pointer"
-                        >
-                          ‹
-                        </button>
-                        <div className="font-semibold text-sm capitalize">{monthLabel}</div>
-                        <button
-                          type="button"
-                          onClick={() => setCalMonth(new Date(year, month + 1, 1))}
-                          className="w-8 h-8 rounded-full border border-borderSoft bg-white hover:bg-cream cursor-pointer"
-                        >
-                          ›
-                        </button>
-                      </div>
+                  {/* Resumo automático: Tarefas do dia e Atrasadas */}
+                  {(() => {
+                    const todayTasksList = state.tasksToday || [];
+                    const overdueEvents = (state.agenda || [])
+                      .filter((ev) => !ev.done && ev.date && ev.date < todayIso)
+                      .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
 
-                      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-muted uppercase">
-                        {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
-                          <div key={d}>{d}</div>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-7 gap-1 text-center">
-                        {cells.map((c, idx) =>
-                          c ? (
+                    return (
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                        <div className="lg:col-span-5 card p-5 space-y-3">
+                          <div className="flex items-center justify-between">
                             <button
-                              key={c.iso}
                               type="button"
-                              onClick={() => {
-                                setSelectedCalDate((prev) => (prev === c.iso ? '' : c.iso));
-                                setNewEvent((prev) => ({ ...prev, date: c.iso }));
-                              }}
-                              className={`h-10 rounded-lg text-xs flex flex-col items-center justify-center relative cursor-pointer transition ${
-                                selectedCalDate === c.iso
-                                  ? 'bg-sage text-white font-bold'
-                                  : 'hover:bg-cream text-ink border border-transparent'
-                              }`}
+                              onClick={() => setCalMonth(new Date(year, month - 1, 1))}
+                              className="w-8 h-8 rounded-full border border-borderSoft bg-white hover:bg-cream cursor-pointer"
                             >
-                              <span>{c.day}</span>
-                              {c.count > 0 && (
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                                    selectedCalDate === c.iso ? 'bg-white' : 'bg-sage'
-                                  }`}
-                                />
-                              )}
+                              ‹
                             </button>
-                          ) : (
-                            <div key={`empty-${idx}`} />
-                          )
-                        )}
-                      </div>
-                    </div>
+                            <div className="font-semibold text-sm capitalize">{monthLabel}</div>
+                            <button
+                              type="button"
+                              onClick={() => setCalMonth(new Date(year, month + 1, 1))}
+                              className="w-8 h-8 rounded-full border border-borderSoft bg-white hover:bg-cream cursor-pointer"
+                            >
+                              ›
+                            </button>
+                          </div>
 
-                    <div className="lg:col-span-7 card p-5 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h2 className="font-serif-title font-bold text-lg">
-                          {selectedCalDate ? `Compromissos em ${selectedCalDate}` : 'Todos os compromissos'}
-                        </h2>
-                        <span className="text-xs text-muted">{filteredEvents.length} item(ns)</span>
-                      </div>
+                          <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-muted uppercase">
+                            {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
+                              <div key={d}>{d}</div>
+                            ))}
+                          </div>
 
-                      <div className="space-y-2.5">
-                        {filteredEvents.map((ev) => (
-                          <div
-                            key={ev.id}
-                            className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-borderSoft bg-white/80 text-xs"
-                          >
-                            <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(ev.done)}
-                                onChange={() =>
-                                  setState((p) => ({
-                                    ...p,
-                                    agenda: (p.agenda || []).map((x) =>
-                                      x.id === ev.id ? { ...x, done: !x.done } : x
-                                    )
-                                  }))
-                                }
-                                className="w-4 h-4 accent-[#636f68] rounded shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <div className={`font-semibold truncate ${ev.done ? 'line-through text-muted' : 'text-ink'}`}>
-                                  {ev.title}
-                                </div>
-                                <div className="text-[11px] text-muted">
-                                  {ev.date} {ev.time ? `• ${ev.time}` : ''}
-                                </div>
-                              </div>
-                            </label>
+                          <div className="grid grid-cols-7 gap-1 text-center">
+                            {cells.map((c, idx) =>
+                              c ? (
+                                <button
+                                  key={c.iso}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedCalDate((prev) => (prev === c.iso ? '' : c.iso));
+                                    setNewEvent((prev) => ({ ...prev, date: c.iso }));
+                                  }}
+                                  className={`h-10 rounded-lg text-xs flex flex-col items-center justify-center relative cursor-pointer transition ${
+                                    selectedCalDate === c.iso
+                                      ? 'bg-sage text-white font-bold'
+                                      : 'hover:bg-cream text-ink border border-transparent'
+                                  }`}
+                                >
+                                  <span>{c.day}</span>
+                                  {c.count > 0 && (
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
+                                        selectedCalDate === c.iso ? 'bg-white' : 'bg-sage'
+                                      }`}
+                                    />
+                                  )}
+                                </button>
+                              ) : (
+                                <div key={`empty-${idx}`} />
+                              )
+                            )}
+                          </div>
+                        </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-cream border border-borderSoft text-muted">
-                                {ev.tag || 'Geral'}
+                        <div className="lg:col-span-7 grid grid-cols-1 gap-4">
+                          <div className="card p-5 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="font-serif-title font-bold text-base">Tarefas do dia</h2>
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">
+                                {todayTasksList.filter((t) => t.done).length}/{todayTasksList.length} feitas
                               </span>
-                              <a
-                                href={buildGoogleCalendarUrl(ev)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[11px] px-2 py-0.5 rounded-full bg-sageSoft text-sage font-semibold hover:bg-sage hover:text-white transition"
-                                title="Adicionar este evento ao Google Agenda"
-                              >
-                                + Google ↗
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setState((p) => ({
-                                    ...p,
-                                    agenda: (p.agenda || []).filter((x) => x.id !== ev.id)
-                                  }))
-                                }
-                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                title="Excluir compromisso"
-                              >
-                                <Icon name="trash" className="w-3.5 h-3.5" />
-                              </button>
+                            </div>
+                            <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                              {todayTasksList.map((task) => (
+                                <div key={task.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-borderSoft bg-white/80 text-xs">
+                                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(task.done)}
+                                      onChange={() =>
+                                        setState((prev) => ({
+                                          ...prev,
+                                          tasksToday: (prev.tasksToday || []).map((t) =>
+                                            t.id === task.id ? { ...t, done: !t.done } : t
+                                          )
+                                        }))
+                                      }
+                                      className="w-4 h-4 accent-[#636f68] rounded shrink-0"
+                                    />
+                                    <span className={`truncate ${task.done ? 'line-through text-muted' : 'font-medium text-ink'}`}>
+                                      {task.text}
+                                    </span>
+                                  </label>
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream border border-borderSoft text-muted shrink-0">
+                                    {task.tag || 'Geral'}
+                                  </span>
+                                </div>
+                              ))}
+                              {todayTasksList.length === 0 && (
+                                <div className="text-xs text-muted py-3 text-center">Nenhuma tarefa cadastrada para hoje.</div>
+                              )}
                             </div>
                           </div>
-                        ))}
 
-                        {filteredEvents.length === 0 && (
-                          <div className="text-xs text-muted py-6 text-center">
-                            Nenhum compromisso encontrado para este filtro.
+                          <div className="card p-5 space-y-3 border-blushText/30">
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="font-serif-title font-bold text-base text-blushText">Atrasadas</h2>
+                              <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${overdueEvents.length ? 'bg-blush text-blushText' : 'bg-sageSoft text-sage'}`}>
+                                {overdueEvents.length} pendente(s)
+                              </span>
+                            </div>
+                            <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                              {overdueEvents.map((ev) => (
+                                <div key={ev.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-blushText/25 bg-blush/35 text-xs">
+                                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(ev.done)}
+                                      onChange={() =>
+                                        setState((p) => ({
+                                          ...p,
+                                          agenda: (p.agenda || []).map((x) =>
+                                            x.id === ev.id ? { ...x, done: !x.done } : x
+                                          )
+                                        }))
+                                      }
+                                      className="w-4 h-4 accent-[#9c5b52] rounded shrink-0"
+                                    />
+                                    <div className="min-w-0">
+                                      <div className="font-semibold truncate text-ink">{ev.title}</div>
+                                      <div className="text-[10px] text-blushText font-medium">
+                                        Venceu em {ev.date}{ev.time ? ` • ${ev.time}` : ''}
+                                      </div>
+                                    </div>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setState((p) => ({
+                                        ...p,
+                                        agenda: (p.agenda || []).map((x) =>
+                                          x.id === ev.id ? { ...x, date: todayIso } : x
+                                        )
+                                      }))
+                                    }
+                                    className="text-[10px] px-2.5 py-1 rounded-full bg-white border border-borderSoft text-ink font-semibold hover:bg-cream shrink-0 cursor-pointer"
+                                    title="Mover para hoje"
+                                  >
+                                    Hoje
+                                  </button>
+                                </div>
+                              ))}
+                              {overdueEvents.length === 0 && (
+                                <div className="text-xs text-muted py-3 text-center">Tudo em dia! Nenhum compromisso atrasado.</div>
+                              )}
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               );
             })()}
@@ -1961,6 +2214,7 @@
                     {[
                       ['editais', 'Editais & PDFs'],
                       ['disciplinas', 'Disciplinas & Tópicos'],
+                      ['desempenho', 'Meu desempenho'],
                       ['foco', 'Foco & Pomodoro'],
                       ['redacoes', 'Redações'],
                       ['simulados', 'Simulados']
@@ -2013,6 +2267,7 @@
                       </form>
                     )}
 
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                     {(state.contests || []).map((c) => {
                       const daysToExam = getDaysUntil(c.examDate);
                       const isEditing = editingContestId === c.id;
@@ -2067,6 +2322,13 @@
                             );
                             const draft = newStageByContest[c.id] || { title: '', date: '' };
                             const doneStages = stages.filter((s) => s.done).length;
+                            const isStagesExpanded = c.stagesExpanded !== false;
+                            const nextImportantStage = stages.find((st) => {
+                              if (st.done || !st.date) return false;
+                              const d = getDaysUntil(st.date);
+                              return d !== null && d >= 0;
+                            }) || stages.find((st) => !st.done && st.date);
+                            const nextDiff = nextImportantStage ? getDaysUntil(nextImportantStage.date) : null;
 
                             return (
                               <div className="pt-3 border-t border-borderSoft space-y-3">
@@ -2074,165 +2336,200 @@
                                   <div className="text-xs font-semibold text-ink">
                                     Etapas do edital ({doneStages}/{stages.length} concluídas)
                                   </div>
-                                  <span className="text-[11px] text-muted">Ordenadas por data</span>
-                                </div>
-
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    if (!draft.title.trim()) return;
-                                    const newStage = {
-                                      id: uid(),
-                                      title: draft.title.trim(),
-                                      date: draft.date || '',
-                                      done: false
-                                    };
-                                    setState((p) => ({
-                                      ...p,
-                                      contests: p.contests.map((x) =>
-                                        x.id === c.id ? { ...x, stages: [...(x.stages || []), newStage] } : x
-                                      )
-                                    }));
-                                    setNewStageByContest((prev) => ({ ...prev, [c.id]: { title: '', date: '' } }));
-                                  }}
-                                  className="grid grid-cols-1 sm:grid-cols-12 gap-2"
-                                >
-                                  <input
-                                    className="input-soft py-1.5 text-xs sm:col-span-6"
-                                    placeholder="Ex: Inscrição, Isenção, Prova Objetiva..."
-                                    value={draft.title}
-                                    onChange={(e) =>
-                                      setNewStageByContest((prev) => ({
-                                        ...prev,
-                                        [c.id]: { ...draft, title: e.target.value }
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setState((p) => ({
+                                        ...p,
+                                        contests: p.contests.map((x) =>
+                                          x.id === c.id ? { ...x, stagesExpanded: !isStagesExpanded } : x
+                                        )
                                       }))
                                     }
-                                  />
-                                  <input
-                                    type="date"
-                                    className="input-soft py-1.5 text-xs sm:col-span-4"
-                                    value={draft.date}
-                                    onChange={(e) =>
-                                      setNewStageByContest((prev) => ({
-                                        ...prev,
-                                        [c.id]: { ...draft, date: e.target.value }
-                                      }))
-                                    }
-                                  />
-                                  <button type="submit" className="btn-sage py-1.5 text-xs sm:col-span-2 w-full">
-                                    + Etapa
+                                    className="btn-pill bg-cream text-ink py-1 px-3 text-[11px] border border-borderSoft hover:bg-sageSoft hover:text-sage transition"
+                                  >
+                                    {isStagesExpanded ? 'Minimizar etapas' : 'Mostrar etapas'}
                                   </button>
-                                </form>
-
-                                <div className="space-y-1.5">
-                                  {stages.map((st) => {
-                                    const diff = getDaysUntil(st.date);
-                                    let badgeText = 'Sem data';
-                                    let badgeClass = 'bg-cream text-muted';
-                                    if (st.done) {
-                                      badgeText = 'Concluída';
-                                      badgeClass = 'bg-sageSoft text-sage';
-                                    } else if (diff !== null) {
-                                      if (diff < 0) {
-                                        badgeText = `Atrasada (${Math.abs(diff)}d)`;
-                                        badgeClass = 'bg-blush text-blushText';
-                                      } else if (diff === 0) {
-                                        badgeText = 'Hoje';
-                                        badgeClass = 'bg-amber-100 text-amber-800';
-                                      } else {
-                                        badgeText = `Em ${diff}d`;
-                                        badgeClass = 'bg-cream text-ink';
-                                      }
-                                    }
-
-                                    return (
-                                      <div
-                                        key={st.id}
-                                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-borderSoft bg-cream/40 text-xs"
-                                      >
-                                        <label className="flex items-center gap-2 flex-1 min-w-[160px] cursor-pointer">
-                                          <input
-                                            type="checkbox"
-                                            checked={Boolean(st.done)}
-                                            onChange={() =>
-                                              setState((p) => ({
-                                                ...p,
-                                                contests: p.contests.map((x) =>
-                                                  x.id === c.id
-                                                    ? {
-                                                        ...x,
-                                                        stages: (x.stages || []).map((item) =>
-                                                          item.id === st.id ? { ...item, done: !item.done } : item
-                                                        )
-                                                      }
-                                                    : x
-                                                )
-                                              }))
-                                            }
-                                          />
-                                          <span className={st.done ? 'line-through text-muted font-medium' : 'font-medium'}>
-                                            {st.title}
-                                          </span>
-                                        </label>
-
-                                        <div className="flex items-center gap-2 shrink-0">
-                                          <input
-                                            type="date"
-                                            className="input-soft py-1 px-2 text-[11px] w-auto"
-                                            value={st.date || ''}
-                                            onChange={(e) =>
-                                              setState((p) => ({
-                                                ...p,
-                                                contests: p.contests.map((x) =>
-                                                  x.id === c.id
-                                                    ? {
-                                                        ...x,
-                                                        stages: (x.stages || []).map((item) =>
-                                                          item.id === st.id ? { ...item, date: e.target.value } : item
-                                                        )
-                                                      }
-                                                    : x
-                                                )
-                                              }))
-                                            }
-                                          />
-                                          <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${badgeClass}`}>
-                                            {badgeText}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setState((p) => ({
-                                                ...p,
-                                                contests: p.contests.map((x) =>
-                                                  x.id === c.id
-                                                    ? { ...x, stages: (x.stages || []).filter((item) => item.id !== st.id) }
-                                                    : x
-                                                )
-                                              }))
-                                            }
-                                            className="text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                            title="Excluir etapa"
-                                          >
-                                            ×
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-
-                                  {stages.length === 0 && (
-                                    <div className="text-[11px] text-muted">
-                                      Nenhuma etapa cadastrada neste edital ainda.
-                                    </div>
-                                  )}
                                 </div>
+
+                                {nextImportantStage && (
+                                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                                    <div className="min-w-0">
+                                      <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-700">
+                                        Próxima data importante
+                                      </div>
+                                      <div className="font-semibold truncate">{nextImportantStage.title}</div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="font-medium text-emerald-800">{nextImportantStage.date}</span>
+                                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                                        {nextDiff === 0 ? 'Hoje' : nextDiff !== null && nextDiff > 0 ? `Em ${nextDiff}d` : `Atrasada (${Math.abs(nextDiff || 0)}d)`}
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {isStagesExpanded && (
+                                  <>
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        if (!draft.title.trim()) return;
+                                        const newStage = {
+                                          id: uid(),
+                                          title: draft.title.trim(),
+                                          date: draft.date || '',
+                                          done: false
+                                        };
+                                        setState((p) => ({
+                                          ...p,
+                                          contests: p.contests.map((x) =>
+                                            x.id === c.id ? { ...x, stages: [...(x.stages || []), newStage] } : x
+                                          )
+                                        }));
+                                        setNewStageByContest((prev) => ({ ...prev, [c.id]: { title: '', date: '' } }));
+                                      }}
+                                      className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+                                    >
+                                      <input
+                                        className="input-soft py-1.5 text-xs sm:col-span-6"
+                                        placeholder="Ex: Inscrição, Isenção, Prova Objetiva..."
+                                        value={draft.title}
+                                        onChange={(e) =>
+                                          setNewStageByContest((prev) => ({
+                                            ...prev,
+                                            [c.id]: { ...draft, title: e.target.value }
+                                          }))
+                                        }
+                                      />
+                                      <input
+                                        type="date"
+                                        className="input-soft py-1.5 text-xs sm:col-span-4"
+                                        value={draft.date}
+                                        onChange={(e) =>
+                                          setNewStageByContest((prev) => ({
+                                            ...prev,
+                                            [c.id]: { ...draft, date: e.target.value }
+                                          }))
+                                        }
+                                      />
+                                      <button type="submit" className="btn-sage py-1.5 text-xs sm:col-span-2 w-full">
+                                        + Etapa
+                                      </button>
+                                    </form>
+
+                                    <div className="space-y-1.5">
+                                      {stages.map((st) => {
+                                        const diff = getDaysUntil(st.date);
+                                        let badgeText = 'Sem data';
+                                        let badgeClass = 'bg-cream text-muted';
+                                        if (st.done) {
+                                          badgeText = 'Concluída';
+                                          badgeClass = 'bg-sageSoft text-sage';
+                                        } else if (diff !== null) {
+                                          if (diff < 0) {
+                                            badgeText = `Atrasada (${Math.abs(diff)}d)`;
+                                            badgeClass = 'bg-blush text-blushText';
+                                          } else if (diff === 0) {
+                                            badgeText = 'Hoje';
+                                            badgeClass = 'bg-amber-100 text-amber-800';
+                                          } else {
+                                            badgeText = `Em ${diff}d`;
+                                            badgeClass = 'bg-cream text-ink';
+                                          }
+                                        }
+
+                                        return (
+                                          <div
+                                            key={st.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border border-borderSoft bg-cream/40 text-xs"
+                                          >
+                                            <label className="flex items-center gap-2 flex-1 min-w-[160px] cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(st.done)}
+                                                onChange={() =>
+                                                  setState((p) => ({
+                                                    ...p,
+                                                    contests: p.contests.map((x) =>
+                                                      x.id === c.id
+                                                        ? {
+                                                            ...x,
+                                                            stages: (x.stages || []).map((item) =>
+                                                              item.id === st.id ? { ...item, done: !item.done } : item
+                                                            )
+                                                          }
+                                                        : x
+                                                    )
+                                                  }))
+                                                }
+                                              />
+                                              <span className={st.done ? 'line-through text-muted font-medium' : 'font-medium'}>
+                                                {st.title}
+                                              </span>
+                                            </label>
+
+                                            <div className="flex items-center gap-2 shrink-0">
+                                              <input
+                                                type="date"
+                                                className="input-soft py-1 px-2 text-[11px] w-auto"
+                                                value={st.date || ''}
+                                                onChange={(e) =>
+                                                  setState((p) => ({
+                                                    ...p,
+                                                    contests: p.contests.map((x) =>
+                                                      x.id === c.id
+                                                        ? {
+                                                            ...x,
+                                                            stages: (x.stages || []).map((item) =>
+                                                              item.id === st.id ? { ...item, date: e.target.value } : item
+                                                            )
+                                                          }
+                                                        : x
+                                                    )
+                                                  }))
+                                                }
+                                              />
+                                              <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${badgeClass}`}>
+                                                {badgeText}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setState((p) => ({
+                                                    ...p,
+                                                    contests: p.contests.map((x) =>
+                                                      x.id === c.id
+                                                        ? { ...x, stages: (x.stages || []).filter((item) => item.id !== st.id) }
+                                                        : x
+                                                    )
+                                                  }))
+                                                }
+                                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                                title="Excluir etapa"
+                                              >
+                                                ×
+                                              </button>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+
+                                      {stages.length === 0 && (
+                                        <div className="text-[11px] text-muted">
+                                          Nenhuma etapa cadastrada neste edital ainda.
+                                        </div>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
                               </div>
                             );
                           })()}
                         </div>
                       );
                     })}
+                    </div>
 
                     {/* Biblioteca de PDFs */}
                     <div className="card p-5 space-y-4">
@@ -2281,339 +2578,833 @@
                   </div>
                 )}
 
-                {studyTab === 'disciplinas' && (
-                  <div className="space-y-4">
-                    {(state.contests || []).map((c) => (
-                      <div key={c.id} className="card p-5 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-borderSoft pb-2.5">
-                          <h2 className="font-serif-title font-bold text-lg">{c.name}</h2>
-                          <span className="text-xs text-muted">{(c.subjects || []).length} disciplina(s)</span>
-                        </div>
+                {studyTab === 'disciplinas' && (() => {
+                  const contestsList = state.contests || [];
+                  const visibleContests =
+                    topicFilterContest === 'todos'
+                      ? contestsList
+                      : contestsList.filter((c) => c.id === topicFilterContest);
 
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const subName = (newSubjectByContest[c.id] || '').trim();
-                            if (!subName) return;
-                            setState((p) => ({
-                              ...p,
-                              contests: p.contests.map((x) =>
-                                x.id === c.id
-                                  ? { ...x, subjects: [...(x.subjects || []), { id: uid(), name: subName, expanded: true, topics: [] }] }
-                                  : x
-                              )
-                            }));
-                            setNewSubjectByContest((prev) => ({ ...prev, [c.id]: '' }));
-                          }}
-                          className="flex gap-2"
-                        >
-                          <input
-                            className="input-soft"
-                            placeholder="+ Adicionar disciplina neste edital..."
-                            value={newSubjectByContest[c.id] || ''}
-                            onChange={(e) => setNewSubjectByContest((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                          />
-                          <button type="submit" className="btn-sage shrink-0">Adicionar</button>
-                        </form>
+                  // Se uma disciplina estiver selecionada, exibe a página dedicada dela
+                  if (selectedSubjectRef) {
+                    const parentContest = contestsList.find((c) => c.id === selectedSubjectRef.contestId);
+                    const activeSubj = parentContest
+                      ? (parentContest.subjects || []).find((s) => s.id === selectedSubjectRef.subjectId)
+                      : null;
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-                          {(c.subjects || []).map((sub) => {
-                            const topics = sub.topics || [];
-                            const doneT = topics.filter((t) => t.done).length;
-                            const pctT = topics.length ? Math.round((doneT / topics.length) * 100) : 0;
-                            const totalQ = topics.reduce((a, t) => a + Number(t.questions || 0), 0);
-                            const totalC = topics.reduce((a, t) => a + Number(t.correct || 0), 0);
-                            const accPct = totalQ ? Math.round((totalC / totalQ) * 100) : 0;
-                            const topicDraft = newTopicBySubject[sub.id] || { single: '', batch: '', mode: 'single' };
-                            const draftObj = typeof topicDraft === 'string'
-                              ? { single: topicDraft, batch: '', mode: 'single' }
-                              : topicDraft;
+                    if (parentContest && activeSubj) {
+                      const topics = activeSubj.topics || [];
+                      const doneCount = topics.filter((t) => t.done).length;
+                      const pct = topics.length ? Math.round((doneCount / topics.length) * 100) : 0;
+                      const totalQ = topics.reduce((a, t) => a + Number(t.questions || 0), 0);
+                      const totalC = topics.reduce((a, t) => a + Number(t.correct || 0), 0);
+                      const acc = totalQ ? Math.round((totalC / totalQ) * 100) : null;
+                      const draftObj = newTopicBySubject[activeSubj.id] || { mode: 'single', text: '', batch: '' };
+                      const mode = draftObj.mode || 'single';
 
-                            const appendTopics = (rawTitles) => {
-                              const items = rawTitles
-                                .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
-                                .filter(Boolean);
-                              if (!items.length) return;
-                              setState((p) => ({
-                                ...p,
-                                contests: p.contests.map((x) =>
-                                  x.id === c.id
-                                    ? {
-                                        ...x,
-                                        subjects: x.subjects.map((s) =>
-                                          s.id === sub.id
+                      const handleAddTopics = (e) => {
+                        e.preventDefault();
+                        const lines =
+                          mode === 'batch'
+                            ? String(draftObj.batch || '')
+                                .split(/\r?\n/)
+                                .map((l) => l.trim())
+                                .filter(Boolean)
+                            : [String(draftObj.text || '').trim()].filter(Boolean);
+                        if (!lines.length) return;
+                        const newItems = lines.map((title) => ({
+                          id: uid(),
+                          title,
+                          done: false,
+                          questions: 0,
+                          correct: 0
+                        }));
+                        setState((p) => ({
+                          ...p,
+                          contests: (p.contests || []).map((x) =>
+                            x.id === parentContest.id
+                              ? {
+                                  ...x,
+                                  subjects: (x.subjects || []).map((s) =>
+                                    s.id === activeSubj.id
+                                      ? { ...s, topics: [...(s.topics || []), ...newItems] }
+                                      : s
+                                  )
+                                }
+                              : x
+                          )
+                        }));
+                        setNewTopicBySubject((prev) => ({
+                          ...prev,
+                          [activeSubj.id]: { ...draftObj, text: '', batch: '' }
+                        }));
+                      };
+
+                      return (
+                        <div className="space-y-5">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSubjectRef(null)}
+                              className="btn-pill bg-white border border-borderSoft text-ink hover:bg-cream text-xs flex items-center gap-1.5"
+                            >
+                              ← Voltar para disciplinas
+                            </button>
+                            <span className="text-xs px-3 py-1 rounded-full bg-cream border border-borderSoft text-muted font-medium">
+                              Edital: {parentContest.name}
+                            </span>
+                          </div>
+
+                          <div className="card p-6 space-y-5">
+                            <div className="space-y-3">
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                  <h2 className="font-serif-title font-bold text-2xl">{activeSubj.name}</h2>
+                                  <div className="text-xs text-muted mt-1">
+                                    {doneCount}/{topics.length} tópicos concluídos • {totalQ} questões resolvidas
+                                    {acc !== null ? ` • ${acc}% de acerto` : ''}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 shrink-0">
+                                  <span className="text-2xl font-bold text-sage">{pct}%</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setState((p) => ({
+                                        ...p,
+                                        contests: (p.contests || []).map((x) =>
+                                          x.id === parentContest.id
                                             ? {
-                                                ...s,
-                                                expanded: true,
-                                                topics: [
-                                                  ...(s.topics || []),
-                                                  ...items.map((title) => ({ id: uid(), title, done: false, questions: 0, correct: 0 }))
-                                                ]
+                                                ...x,
+                                                subjects: (x.subjects || []).filter((s) => s.id !== activeSubj.id)
                                               }
-                                            : s
+                                            : x
                                         )
-                                      }
-                                    : x
-                                )
-                              }));
-                            };
-
-                            return (
-                              <div key={sub.id} className="card p-4 space-y-3 bg-white/90">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <div className="font-serif-title font-bold text-base truncate">{sub.name}</div>
-                                    <div className="text-[11px] text-muted">
-                                      {doneT}/{topics.length} tópicos concluídos • Questões: {totalC}/{totalQ} ({accPct}%)
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">
-                                      {pctT}%
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setState((p) => ({
-                                          ...p,
-                                          contests: p.contests.map((x) =>
-                                            x.id === c.id
-                                              ? { ...x, subjects: x.subjects.map((s) => s.id === sub.id ? { ...s, expanded: !s.expanded } : s) }
-                                              : x
-                                          )
-                                        }))
-                                      }
-                                      className="btn-pill bg-cream text-ink py-1 px-2.5 text-[11px]"
-                                    >
-                                      {sub.expanded !== false ? 'Recolher' : 'Tópicos'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setState((p) => ({
-                                          ...p,
-                                          contests: p.contests.map((x) =>
-                                            x.id === c.id ? { ...x, subjects: x.subjects.filter((s) => s.id !== sub.id) } : x
-                                          )
-                                        }))
-                                      }
-                                      className="text-xs text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                      title="Remover disciplina"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
+                                      }));
+                                      setSelectedSubjectRef(null);
+                                    }}
+                                    className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                    title="Excluir disciplina"
+                                  >
+                                    <Icon name="trash" className="w-4 h-4" />
+                                  </button>
                                 </div>
-
-                                {/* Barra de progresso da disciplina */}
-                                <div className="h-2.5 rounded-full bg-cream overflow-hidden border border-borderSoft/60">
-                                  <div className="h-full bg-sage transition-all" style={{ width: `${pctT}%` }} />
-                                </div>
-
-                                {sub.expanded !== false && (
-                                  <div className="space-y-2.5 pt-1">
-                                    {/* Adicionar tópico individual ou em lote */}
-                                    <div className="rounded-xl bg-cream/60 border border-borderSoft p-2.5 space-y-2">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[11px] font-semibold text-ink">Adicionar tópicos</span>
-                                        <div className="flex gap-1">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setNewTopicBySubject((prev) => ({
-                                                ...prev,
-                                                [sub.id]: { ...draftObj, mode: 'single' }
-                                              }))
-                                            }
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
-                                              draftObj.mode !== 'batch' ? 'bg-sage text-white' : 'bg-white text-muted border border-borderSoft'
-                                            }`}
-                                          >
-                                            Individual
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setNewTopicBySubject((prev) => ({
-                                                ...prev,
-                                                [sub.id]: { ...draftObj, mode: 'batch' }
-                                              }))
-                                            }
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
-                                              draftObj.mode === 'batch' ? 'bg-sage text-white' : 'bg-white text-muted border border-borderSoft'
-                                            }`}
-                                          >
-                                            Em lote
-                                          </button>
-                                        </div>
-                                      </div>
-
-                                      {draftObj.mode === 'batch' ? (
-                                        <form
-                                          onSubmit={(e) => {
-                                            e.preventDefault();
-                                            if (!draftObj.batch.trim()) return;
-                                            appendTopics(draftObj.batch.split(/[\n;]+/));
-                                            setNewTopicBySubject((prev) => ({
-                                              ...prev,
-                                              [sub.id]: { ...draftObj, batch: '' }
-                                            }));
-                                          }}
-                                          className="space-y-1.5"
-                                        >
-                                          <textarea
-                                            rows={3}
-                                            className="input-soft py-1.5 text-xs resize-y"
-                                            placeholder="Cole vários tópicos (um por linha ou separados por ;)..."
-                                            value={draftObj.batch}
-                                            onChange={(e) =>
-                                              setNewTopicBySubject((prev) => ({
-                                                ...prev,
-                                                [sub.id]: { ...draftObj, batch: e.target.value }
-                                              }))
-                                            }
-                                          />
-                                          <button type="submit" className="btn-sage py-1.5 px-3 text-xs w-full">
-                                            + Adicionar tópicos em lote
-                                          </button>
-                                        </form>
-                                      ) : (
-                                        <form
-                                          onSubmit={(e) => {
-                                            e.preventDefault();
-                                            if (!draftObj.single.trim()) return;
-                                            appendTopics([draftObj.single]);
-                                            setNewTopicBySubject((prev) => ({
-                                              ...prev,
-                                              [sub.id]: { ...draftObj, single: '' }
-                                            }));
-                                          }}
-                                          className="flex gap-1.5"
-                                        >
-                                          <input
-                                            className="input-soft py-1.5 text-xs flex-1"
-                                            placeholder="Nome do tópico..."
-                                            value={draftObj.single}
-                                            onChange={(e) =>
-                                              setNewTopicBySubject((prev) => ({
-                                                ...prev,
-                                                [sub.id]: { ...draftObj, single: e.target.value }
-                                              }))
-                                            }
-                                          />
-                                          <button type="submit" className="btn-sage py-1.5 px-3 text-xs shrink-0">
-                                            + Tópico
-                                          </button>
-                                        </form>
-                                      )}
-                                    </div>
-
-                                    {/* Lista de tópicos da disciplina */}
-                                    <div className="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
-                                      {topics.map((tp) => (
-                                        <div key={tp.id} className="flex flex-wrap items-center justify-between gap-2 bg-cream/40 rounded-lg border border-borderSoft px-2.5 py-2 text-xs">
-                                          <label className="flex items-center gap-2 flex-1 min-w-[140px] cursor-pointer">
-                                            <input
-                                              type="checkbox"
-                                              checked={Boolean(tp.done)}
-                                              onChange={() =>
-                                                setState((p) => ({
-                                                  ...p,
-                                                  contests: p.contests.map((x) =>
-                                                    x.id === c.id
-                                                      ? {
-                                                          ...x,
-                                                          subjects: x.subjects.map((s) =>
-                                                            s.id === sub.id
-                                                              ? { ...s, topics: s.topics.map((t) => t.id === tp.id ? { ...t, done: !t.done } : t) }
-                                                              : s
-                                                          )
-                                                        }
-                                                      : x
-                                                  )
-                                                }))
-                                              }
-                                            />
-                                            <span className={tp.done ? 'line-through text-muted' : 'font-medium'}>{tp.title}</span>
-                                          </label>
-
-                                          <div className="flex items-center gap-1.5 shrink-0">
-                                            <label className="flex items-center gap-1 text-[10px] text-muted" title="Questões feitas">
-                                              Q:
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                className="w-11 py-0.5 px-1 text-[11px] rounded border border-borderSoft bg-white text-center"
-                                                value={tp.questions ?? 0}
-                                                onChange={(e) =>
-                                                  setState((p) => ({
-                                                    ...p,
-                                                    contests: p.contests.map((x) =>
-                                                      x.id === c.id
-                                                        ? { ...x, subjects: x.subjects.map((s) => s.id === sub.id ? { ...s, topics: s.topics.map((t) => t.id === tp.id ? { ...t, questions: Number(e.target.value) } : t) } : s) }
-                                                        : x
-                                                    )
-                                                  }))
-                                                }
-                                              />
-                                            </label>
-                                            <label className="flex items-center gap-1 text-[10px] text-muted" title="Acertos">
-                                              A:
-                                              <input
-                                                type="number"
-                                                min="0"
-                                                className="w-11 py-0.5 px-1 text-[11px] rounded border border-borderSoft bg-white text-center"
-                                                value={tp.correct ?? 0}
-                                                onChange={(e) =>
-                                                  setState((p) => ({
-                                                    ...p,
-                                                    contests: p.contests.map((x) =>
-                                                      x.id === c.id
-                                                        ? { ...x, subjects: x.subjects.map((s) => s.id === sub.id ? { ...s, topics: s.topics.map((t) => t.id === tp.id ? { ...t, correct: Number(e.target.value) } : t) } : s) }
-                                                        : x
-                                                    )
-                                                  }))
-                                                }
-                                              />
-                                            </label>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setState((p) => ({
-                                                  ...p,
-                                                  contests: p.contests.map((x) =>
-                                                    x.id === c.id
-                                                      ? { ...x, subjects: x.subjects.map((s) => s.id === sub.id ? { ...s, topics: s.topics.filter((t) => t.id !== tp.id) } : s) }
-                                                      : x
-                                                  )
-                                                }))
-                                              }
-                                              className="text-[#b56b60] hover:text-red-700 cursor-pointer text-xs px-1"
-                                              title="Excluir tópico"
-                                            >
-                                              ×
-                                            </button>
-                                          </div>
-                                        </div>
-                                      ))}
-                                      {topics.length === 0 && (
-                                        <div className="text-[11px] text-muted text-center py-2">
-                                          Nenhum tópico cadastrado ainda.
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                )}
                               </div>
-                            );
-                          })}
+                              <div className="h-2.5 rounded-full bg-cream overflow-hidden">
+                                <div className="h-full bg-sage transition-all" style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+
+                            {/* Adicionar tópico individual ou em lote */}
+                            <form onSubmit={handleAddTopics} className="space-y-2.5 p-4 rounded-xl bg-cream/60 border border-borderSoft">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-muted">Adicionar tópicos nesta disciplina</span>
+                                <div className="flex gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setNewTopicBySubject((prev) => ({
+                                        ...prev,
+                                        [activeSubj.id]: { ...draftObj, mode: 'single' }
+                                      }))
+                                    }
+                                    className={`btn-pill py-0.5 px-3 text-[11px] ${
+                                      mode === 'single' ? 'bg-sage text-white' : 'bg-white border border-borderSoft text-ink'
+                                    }`}
+                                  >
+                                    Individual
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setNewTopicBySubject((prev) => ({
+                                        ...prev,
+                                        [activeSubj.id]: { ...draftObj, mode: 'batch' }
+                                      }))
+                                    }
+                                    className={`btn-pill py-0.5 px-3 text-[11px] ${
+                                      mode === 'batch' ? 'bg-sage text-white' : 'bg-white border border-borderSoft text-ink'
+                                    }`}
+                                  >
+                                    Em lote
+                                  </button>
+                                </div>
+                              </div>
+
+                              {mode === 'single' ? (
+                                <div className="flex gap-2">
+                                  <input
+                                    className="input-soft py-2 text-xs flex-1"
+                                    placeholder="Nome do tópico..."
+                                    value={draftObj.text || ''}
+                                    onChange={(e) =>
+                                      setNewTopicBySubject((prev) => ({
+                                        ...prev,
+                                        [activeSubj.id]: { ...draftObj, text: e.target.value }
+                                      }))
+                                    }
+                                  />
+                                  <button type="submit" className="btn-sage py-2 px-4 text-xs">+ Adicionar</button>
+                                </div>
+                              ) : (
+                                <div className="space-y-2">
+                                  <textarea
+                                    rows="4"
+                                    className="input-soft py-2 text-xs resize-none"
+                                    placeholder={'Cole um tópico por linha...\nEx:\nDireitos Individuais\nRemédios Constitucionais'}
+                                    value={draftObj.batch || ''}
+                                    onChange={(e) =>
+                                      setNewTopicBySubject((prev) => ({
+                                        ...prev,
+                                        [activeSubj.id]: { ...draftObj, batch: e.target.value }
+                                      }))
+                                    }
+                                  />
+                                  <div className="flex justify-end">
+                                    <button type="submit" className="btn-sage py-1.5 px-4 text-xs">
+                                      Adicionar todos
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </form>
+
+                            {/* Lista de tópicos */}
+                            <div className="space-y-2">
+                              {topics.map((t) => {
+                                const tAcc =
+                                  Number(t.questions || 0) > 0
+                                    ? Math.round((Number(t.correct || 0) / Number(t.questions || 0)) * 100)
+                                    : null;
+                                return (
+                                  <div
+                                    key={t.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs"
+                                  >
+                                    <label className="flex items-center gap-2.5 flex-1 min-w-[160px] cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(t.done)}
+                                        onChange={() =>
+                                          setState((p) => ({
+                                            ...p,
+                                            contests: (p.contests || []).map((x) =>
+                                              x.id === parentContest.id
+                                                ? {
+                                                    ...x,
+                                                    subjects: (x.subjects || []).map((s) =>
+                                                      s.id === activeSubj.id
+                                                        ? {
+                                                            ...s,
+                                                            topics: (s.topics || []).map((item) =>
+                                                              item.id === t.id ? { ...item, done: !item.done } : item
+                                                            )
+                                                          }
+                                                        : s
+                                                    )
+                                                  }
+                                                : x
+                                            )
+                                          }))
+                                        }
+                                        className="accent-[#636f68]"
+                                      />
+                                      <span className={t.done ? 'line-through text-muted font-medium' : 'font-medium'}>
+                                        {t.title}
+                                      </span>
+                                    </label>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        className="input-soft py-0.5 px-1.5 w-14 text-[11px] text-center"
+                                        title="Questões feitas"
+                                        placeholder="Q"
+                                        value={t.questions ?? 0}
+                                        onChange={(e) => {
+                                          const qVal = Math.max(0, Number(e.target.value || 0));
+                                          setState((p) => ({
+                                            ...p,
+                                            contests: (p.contests || []).map((x) =>
+                                              x.id === parentContest.id
+                                                ? {
+                                                    ...x,
+                                                    subjects: (x.subjects || []).map((s) =>
+                                                      s.id === activeSubj.id
+                                                        ? {
+                                                            ...s,
+                                                            topics: (s.topics || []).map((item) =>
+                                                              item.id === t.id ? { ...item, questions: qVal } : item
+                                                            )
+                                                          }
+                                                        : s
+                                                    )
+                                                  }
+                                                : x
+                                            )
+                                          }));
+                                        }}
+                                      />
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        className="input-soft py-0.5 px-1.5 w-14 text-[11px] text-center"
+                                        title="Acertos"
+                                        placeholder="A"
+                                        value={t.correct ?? 0}
+                                        onChange={(e) => {
+                                          const cVal = Math.max(0, Number(e.target.value || 0));
+                                          setState((p) => ({
+                                            ...p,
+                                            contests: (p.contests || []).map((x) =>
+                                              x.id === parentContest.id
+                                                ? {
+                                                    ...x,
+                                                    subjects: (x.subjects || []).map((s) =>
+                                                      s.id === activeSubj.id
+                                                        ? {
+                                                            ...s,
+                                                            topics: (s.topics || []).map((item) =>
+                                                              item.id === t.id ? { ...item, correct: cVal } : item
+                                                            )
+                                                          }
+                                                        : s
+                                                    )
+                                                  }
+                                                : x
+                                            )
+                                          }));
+                                        }}
+                                      />
+                                      {tAcc !== null && (
+                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${tAcc >= 75 ? 'bg-sageSoft text-sage' : 'bg-blush text-blushText'}`}>
+                                          {tAcc}%
+                                        </span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setState((p) => ({
+                                            ...p,
+                                            contests: (p.contests || []).map((x) =>
+                                              x.id === parentContest.id
+                                                ? {
+                                                    ...x,
+                                                    subjects: (x.subjects || []).map((s) =>
+                                                      s.id === activeSubj.id
+                                                        ? {
+                                                            ...s,
+                                                            topics: (s.topics || []).filter((item) => item.id !== t.id)
+                                                          }
+                                                        : s
+                                                    )
+                                                  }
+                                                : x
+                                            )
+                                          }))
+                                        }
+                                        className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                        title="Excluir tópico"
+                                      >
+                                        ×
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              {topics.length === 0 && (
+                                <div className="text-xs text-muted text-center py-6">
+                                  Nenhum tópico cadastrado nesta disciplina ainda. Use o formulário acima para adicionar individualmente ou em lote.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+                  }
+
+                  return (
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="font-serif-title font-bold text-2xl">Disciplinas</h2>
+                          <p className="text-xs text-muted">
+                            Clique em uma disciplina para abrir a página completa com seus tópicos, questões e progresso.
+                          </p>
+                        </div>
+                        <select
+                          className="input-soft w-auto text-xs"
+                          value={topicFilterContest}
+                          onChange={(e) => setTopicFilterContest(e.target.value)}
+                        >
+                          <option value="todos">Todos os editais</option>
+                          {contestsList.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {visibleContests.map((c) => {
+                        const subjDraft = newSubjectByContest[c.id] || '';
+                        const subjects = c.subjects || [];
+                        return (
+                          <div key={c.id} className="space-y-4">
+                            <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">Edital</div>
+                                <div className="font-bold text-sm">{c.name}</div>
+                              </div>
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  if (!subjDraft.trim()) return;
+                                  setState((p) => ({
+                                    ...p,
+                                    contests: (p.contests || []).map((x) =>
+                                      x.id === c.id
+                                        ? {
+                                            ...x,
+                                            subjects: [
+                                              ...(x.subjects || []),
+                                              { id: uid(), name: subjDraft.trim(), expanded: true, topics: [] }
+                                            ]
+                                          }
+                                        : x
+                                    )
+                                  }));
+                                  setNewSubjectByContest((prev) => ({ ...prev, [c.id]: '' }));
+                                }}
+                                className="flex items-center gap-2"
+                              >
+                                <input
+                                  className="input-soft py-1.5 text-xs w-56"
+                                  placeholder="Nova disciplina..."
+                                  value={subjDraft}
+                                  onChange={(e) =>
+                                    setNewSubjectByContest((prev) => ({ ...prev, [c.id]: e.target.value }))
+                                  }
+                                />
+                                <button type="submit" className="btn-sage py-1.5 px-4 text-xs">+ Disciplina</button>
+                              </form>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+                              {subjects.map((subj) => {
+                                const topics = subj.topics || [];
+                                const doneCount = topics.filter((t) => t.done).length;
+                                const pct = topics.length ? Math.round((doneCount / topics.length) * 100) : 0;
+                                const totalQ = topics.reduce((a, t) => a + Number(t.questions || 0), 0);
+                                const totalC = topics.reduce((a, t) => a + Number(t.correct || 0), 0);
+                                const acc = totalQ ? Math.round((totalC / totalQ) * 100) : null;
+
+                                return (
+                                  <button
+                                    key={subj.id}
+                                    type="button"
+                                    onClick={() => setSelectedSubjectRef({ contestId: c.id, subjectId: subj.id })}
+                                    className="card p-5 text-left space-y-3 hover:border-sage/60 transition cursor-pointer flex flex-col justify-between"
+                                  >
+                                    <div className="space-y-1.5 w-full">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <h3 className="font-serif-title font-bold text-base leading-snug">{subj.name}</h3>
+                                        <span className="text-sm font-bold text-sage shrink-0">{pct}%</span>
+                                      </div>
+                                      <div className="text-[11px] text-muted">
+                                        {doneCount}/{topics.length} tópicos • {totalQ} questões
+                                        {acc !== null ? ` (${acc}% acerto)` : ''}
+                                      </div>
+                                    </div>
+
+                                    <div className="space-y-2 w-full">
+                                      <div className="h-2 rounded-full bg-cream overflow-hidden">
+                                        <div className="h-full bg-sage transition-all" style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <div className="text-[11px] font-semibold text-sage flex items-center justify-between">
+                                        <span>Abrir página da disciplina</span>
+                                        <span>→</span>
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+
+                              {subjects.length === 0 && (
+                                <div className="card p-6 text-xs text-muted text-center col-span-full">
+                                  Nenhuma disciplina cadastrada neste edital ainda.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                {studyTab === 'desempenho' && (() => {
+                  const contestsList = state.contests || [];
+                  const allSubjects = contestsList.flatMap((c) =>
+                    (c.subjects || []).map((s) => {
+                      const topics = s.topics || [];
+                      const totalQ = topics.reduce((a, t) => a + Number(t.questions || 0), 0);
+                      const totalC = topics.reduce((a, t) => a + Number(t.correct || 0), 0);
+                      const doneT = topics.filter((t) => t.done).length;
+                      const acc = totalQ ? Math.round((totalC / totalQ) * 100) : null;
+                      const prog = topics.length ? Math.round((doneT / topics.length) * 100) : 0;
+                      return {
+                        id: s.id,
+                        name: s.name,
+                        contest: c.name,
+                        totalQ,
+                        totalC,
+                        acc,
+                        prog,
+                        doneT,
+                        totalT: topics.length,
+                        topics
+                      };
+                    })
+                  );
+
+                  const totalQuestionsAll = allSubjects.reduce((a, s) => a + s.totalQ, 0);
+                  const totalCorrectAll = allSubjects.reduce((a, s) => a + s.totalC, 0);
+                  const overallAcc = totalQuestionsAll ? Math.round((totalCorrectAll / totalQuestionsAll) * 100) : 0;
+
+                  const essaysList = state.essays || [];
+                  const scoredEssays = essaysList.filter((e) => Number(e.score || 0) > 0);
+                  const avgEssay = scoredEssays.length
+                    ? (scoredEssays.reduce((a, e) => a + (Number(e.score || 0) / Math.max(1, Number(e.maxScore || 10))) * 10, 0) / scoredEssays.length).toFixed(1)
+                    : '—';
+
+                  const simsList = state.simulations || [];
+                  const simPercents = simsList.map((s) => ({
+                    ...s,
+                    pct: s.totalQuestions ? Math.round((Number(s.correct || 0) / Number(s.totalQuestions)) * 100) : 0
+                  }));
+                  const avgSim = simPercents.length
+                    ? Math.round(simPercents.reduce((a, s) => a + s.pct, 0) / simPercents.length)
+                    : 0;
+
+                  const timeEntries = Object.entries(state.studyTimeBySubject || {}).sort((a, b) => Number(b[1]) - Number(a[1]));
+                  const totalTimeAll = timeEntries.reduce((a, [, v]) => a + Number(v || 0), 0);
+                  const maxTime = timeEntries.length ? Math.max(...timeEntries.map(([, v]) => Number(v || 0))) : 1;
+
+                  const focusTopics = allSubjects
+                    .flatMap((s) =>
+                      (s.topics || []).map((t) => {
+                        const q = Number(t.questions || 0);
+                        const c = Number(t.correct || 0);
+                        const acc = q ? Math.round((c / q) * 100) : null;
+                        return { ...t, subjectName: s.name, contestName: s.contest, q, c, acc };
+                      })
+                    )
+                    .filter((t) => (t.acc !== null && t.acc < 75) || !t.done)
+                    .sort((a, b) => (a.acc ?? 101) - (b.acc ?? 101))
+                    .slice(0, 6);
+
+                  const weakestSubjects = [...allSubjects]
+                    .filter((s) => s.acc !== null)
+                    .sort((a, b) => a.acc - b.acc);
+
+                  const attentionLabel = weakestSubjects.length
+                    ? weakestSubjects[0].name
+                    : allSubjects.find((s) => s.prog < 100)?.name || 'Todas equilibradas';
+
+                  return (
+                    <div className="space-y-5">
+                      {/* Cabeçalho */}
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="font-serif-title font-bold text-2xl">Meu desempenho em estudos</h2>
+                          <p className="text-xs text-muted">
+                            Análise consolidada de questões, redações, simulados, tempo focado e prioridades de revisão.
+                          </p>
+                        </div>
+                        <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-blush text-blushText">
+                          Atenção principal: {attentionLabel}
+                        </span>
+                      </div>
+
+                      {/* KPIs principais */}
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="card p-5">
+                          <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Acerto em questões</div>
+                          <div className="text-3xl font-bold text-sage mt-1">{overallAcc}%</div>
+                          <div className="text-[11px] text-muted mt-1">{totalCorrectAll}/{totalQuestionsAll} acertos</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Média em redações</div>
+                          <div className="text-3xl font-bold text-ink mt-1">{avgEssay}</div>
+                          <div className="text-[11px] text-muted mt-1">{essaysList.length} redação(ões) • escala 0–10</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Média em simulados</div>
+                          <div className="text-3xl font-bold text-sage mt-1">{avgSim}%</div>
+                          <div className="text-[11px] text-muted mt-1">{simsList.length} simulado(s) registrado(s)</div>
+                        </div>
+                        <div className="card p-5">
+                          <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Tempo de estudo</div>
+                          <div className="text-3xl font-bold text-ink mt-1">{formatStudyMinutes(totalTimeAll)}</div>
+                          <div className="text-[11px] text-muted mt-1">{timeEntries.length} disciplina(s) registrada(s)</div>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                )}
 
-                {studyTab === 'foco' && (
+                      {/* Gráfico de desempenho por disciplina + Radar de atenção */}
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        <div className="lg:col-span-7 card p-5 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="font-serif-title font-bold text-base">Desempenho por disciplina</h3>
+                              <p className="text-[11px] text-muted">Taxa de acerto em questões e avanço nos tópicos do edital.</p>
+                            </div>
+                            <span className="text-[11px] text-muted">{allSubjects.length} disciplina(s)</span>
+                          </div>
+
+                          {allSubjects.length === 0 ? (
+                            <div className="text-xs text-muted py-6 text-center">
+                              Cadastre disciplinas e tópicos para visualizar o gráfico comparativo.
+                            </div>
+                          ) : (
+                            <div className="space-y-3.5">
+                              {allSubjects.map((s) => {
+                                const accVal = s.acc ?? 0;
+                                const accColor = s.acc === null ? '#d8d1c7' : s.acc >= 75 ? '#636f68' : '#9c5b52';
+                                return (
+                                  <div key={s.id} className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                      <div className="min-w-0">
+                                        <span className="font-semibold text-ink">{s.name}</span>
+                                        <span className="text-[10px] text-muted ml-1.5">({s.contest})</span>
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0 text-[11px]">
+                                        <span className="text-muted">{s.doneT}/{s.totalT} tópicos ({s.prog}%)</span>
+                                        <span className={`font-bold px-2 py-0.5 rounded-full ${s.acc === null ? 'bg-cream text-muted' : s.acc >= 75 ? 'bg-sageSoft text-sage' : 'bg-blush text-blushText'}`}>
+                                          {s.acc === null ? 'Sem Q' : `${s.acc}%`}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                      <div className="h-2 rounded-full bg-cream overflow-hidden" title={`Acerto: ${s.acc === null ? '—' : s.acc + '%'}`}>
+                                        <div className="h-full rounded-full transition-all" style={{ width: `${s.acc === null ? 0 : accVal}%`, backgroundColor: accColor }} />
+                                      </div>
+                                      <div className="h-2 rounded-full bg-cream overflow-hidden" title={`Conclusão de tópicos: ${s.prog}%`}>
+                                        <div className="h-full rounded-full bg-sage/55 transition-all" style={{ width: `${s.prog}%` }} />
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                              <div className="flex flex-wrap gap-4 pt-2 border-t border-borderSoft text-[10px] text-muted">
+                                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sage" />Acerto ≥ 75%</span>
+                                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blushText" />Acerto &lt; 75%</span>
+                                <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sage/55" />Progresso nos tópicos</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="lg:col-span-5 card p-5 space-y-4 border-blushText/30">
+                          <div>
+                            <h3 className="font-serif-title font-bold text-base text-blushText">Onde focar mais</h3>
+                            <p className="text-[11px] text-muted">Tópicos com menor rendimento ou ainda não concluídos.</p>
+                          </div>
+
+                          {focusTopics.length === 0 ? (
+                            <div className="text-xs text-muted py-6 text-center">
+                              Excelente! Nenhum tópico crítico encontrado no momento.
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              {focusTopics.map((t) => (
+                                <div key={t.id} className="px-3 py-2.5 rounded-xl border border-borderSoft bg-cream/45 text-xs flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-ink truncate">{t.title}</div>
+                                    <div className="text-[10px] text-muted truncate">
+                                      {t.subjectName} • {t.q} Q / {t.c} acertos
+                                    </div>
+                                  </div>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${t.acc !== null && t.acc < 75 ? 'bg-blush text-blushText' : 'bg-white border border-borderSoft text-muted'}`}>
+                                    {t.acc !== null ? `${t.acc}%` : 'Pendente'}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Evolução em Simulados + Notas de Redações + Tempo de Estudo */}
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Simulados */}
+                        <div className="lg:col-span-5 card p-5 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-serif-title font-bold text-base">Evolução em simulados</h3>
+                            <span className="text-[11px] text-muted">Média: <strong className="text-sage">{avgSim}%</strong></span>
+                          </div>
+                          {simPercents.length === 0 ? (
+                            <div className="text-xs text-muted py-6 text-center">Nenhum simulado registrado ainda.</div>
+                          ) : (
+                            <>
+                              <div className="flex items-end gap-2 h-32 pt-2">
+                                {simPercents.slice(-8).map((sim) => (
+                                  <div key={sim.id} className="flex-1 flex flex-col items-center gap-1 h-full justify-end min-w-0" title={`${sim.name}: ${sim.pct}%`}>
+                                    <span className="text-[10px] font-semibold text-sage">{sim.pct}%</span>
+                                    <div className="w-full max-w-[36px] rounded-t-lg bg-sage/85 transition-all" style={{ height: `${Math.max(8, sim.pct)}%` }} />
+                                    <span className="text-[9px] text-muted truncate w-full text-center">{String(sim.date || '').slice(5) || '—'}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="overflow-x-auto pt-2 border-t border-borderSoft">
+                                <table className="w-full text-left text-[11px]">
+                                  <thead>
+                                    <tr className="text-muted border-b border-borderSoft">
+                                      <th className="py-1.5 pr-2 font-semibold">Simulado</th>
+                                      <th className="py-1.5 px-2 font-semibold">Acertos</th>
+                                      <th className="py-1.5 pl-2 text-right font-semibold">%</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {simPercents.map((sim) => (
+                                      <tr key={sim.id} className="border-b border-borderSoft/50 last:border-0">
+                                        <td className="py-1.5 pr-2 font-medium truncate max-w-[140px]">{sim.name}</td>
+                                        <td className="py-1.5 px-2 text-muted">{sim.correct}/{sim.totalQuestions}</td>
+                                        <td className="py-1.5 pl-2 text-right font-bold text-sage">{sim.pct}%</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Redações */}
+                        <div className="lg:col-span-4 card p-5 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-serif-title font-bold text-base">Notas de redações</h3>
+                            <span className="text-[11px] text-muted">Média: <strong className="text-sage">{avgEssay}</strong></span>
+                          </div>
+                          {essaysList.length === 0 ? (
+                            <div className="text-xs text-muted py-6 text-center">Nenhuma redação registrada ainda.</div>
+                          ) : (
+                            <div className="space-y-3">
+                              {essaysList.slice(0, 6).map((es) => {
+                                const maxS = Math.max(1, Number(es.maxScore || 10));
+                                const normPct = Math.min(100, Math.round((Number(es.score || 0) / maxS) * 100));
+                                return (
+                                  <div key={es.id} className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="font-medium truncate">{es.title}</span>
+                                      <span className="font-bold text-sage shrink-0">{es.score}/{maxS}</span>
+                                    </div>
+                                    <div className="h-2 rounded-full bg-cream overflow-hidden">
+                                      <div className="h-full bg-sage rounded-full transition-all" style={{ width: `${normPct}%` }} />
+                                    </div>
+                                    <div className="text-[10px] text-muted flex justify-between">
+                                      <span>{es.board || '—'} • {es.date || 'Sem data'}</span>
+                                      <span>{es.status}</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Distribuição do tempo de estudo */}
+                        <div className="lg:col-span-3 card p-5 space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-serif-title font-bold text-base">Tempo de estudo</h3>
+                            <span className="text-[11px] text-muted">{formatStudyMinutes(totalTimeAll)}</span>
+                          </div>
+                          {timeEntries.length === 0 ? (
+                            <div className="text-xs text-muted py-6 text-center">Registre tempo no Pomodoro para ver a distribuição.</div>
+                          ) : (
+                            <div className="space-y-3">
+                              {timeEntries.map(([subj, mins]) => {
+                                const mVal = Number(mins || 0);
+                                const pct = Math.max(6, Math.round((mVal / Math.max(1, maxTime)) * 100));
+                                return (
+                                  <div key={subj} className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="font-medium truncate">{subj}</span>
+                                      <span className="font-bold text-sage shrink-0">{formatStudyMinutes(mVal)}</span>
+                                    </div>
+                                    <div className="h-2 rounded-full bg-cream overflow-hidden">
+                                      <div className="h-full bg-sage/80 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Tabela consolidada por disciplina */}
+                      <div className="card p-5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="font-serif-title font-bold text-base">Resumo detalhado por disciplina</h3>
+                          <span className="text-[11px] text-muted">{allSubjects.length} registro(s)</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="text-muted border-b border-borderSoft text-[11px] uppercase tracking-wider">
+                                <th className="py-2 pr-3 font-semibold">Disciplina</th>
+                                <th className="py-2 px-3 font-semibold">Edital</th>
+                                <th className="py-2 px-3 font-semibold">Tópicos</th>
+                                <th className="py-2 px-3 font-semibold">Questões</th>
+                                <th className="py-2 px-3 font-semibold">Acertos</th>
+                                <th className="py-2 pl-3 text-right font-semibold">Aproveitamento</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {allSubjects.map((s) => (
+                                <tr key={s.id} className="border-b border-borderSoft/50 last:border-0 hover:bg-cream/35">
+                                  <td className="py-2.5 pr-3 font-semibold text-ink">{s.name}</td>
+                                  <td className="py-2.5 px-3 text-muted">{s.contest}</td>
+                                  <td className="py-2.5 px-3">{s.doneT}/{s.totalT} ({s.prog}%)</td>
+                                  <td className="py-2.5 px-3">{s.totalQ}</td>
+                                  <td className="py-2.5 px-3">{s.totalC}</td>
+                                  <td className="py-2.5 pl-3 text-right">
+                                    <span className={`font-bold px-2.5 py-0.5 rounded-full text-[11px] ${s.acc === null ? 'bg-cream text-muted' : s.acc >= 75 ? 'bg-sageSoft text-sage' : 'bg-blush text-blushText'}`}>
+                                      {s.acc === null ? '—' : `${s.acc}%`}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                              {allSubjects.length === 0 && (
+                                <tr>
+                                  <td colSpan="6" className="py-6 text-center text-muted">Nenhuma disciplina cadastrada ainda.</td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {studyTab === 'foco' && (() => {
+                  const availableSubjects = (state.contests || []).flatMap((c) =>
+                    (c.subjects || []).map((s) => ({
+                      key: `${s.name} — ${c.name}`,
+                      name: s.name,
+                      contestName: c.name,
+                      topics: s.topics || []
+                    }))
+                  );
+                  const selectedSubjObj = availableSubjects.find(
+                    (s) => s.key === pomoSubject || s.name === pomoSubject
+                  );
+                  const availableTopics = selectedSubjObj ? selectedSubjObj.topics : [];
+
+                  return (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <div className="lg:col-span-5 card p-6 flex flex-col items-center justify-center text-center space-y-4">
                       <div className="text-xs uppercase tracking-widest text-muted font-semibold">{pomoSessionLabel}</div>
@@ -2640,12 +3431,44 @@
                           </button>
                         ))}
                       </div>
-                      <input
-                        className="input-soft text-center text-xs"
-                        placeholder="Disciplina desta sessão..."
-                        value={pomoSubject}
-                        onChange={(e) => setPomoSubject(e.target.value)}
-                      />
+                      <div className="w-full space-y-2 text-left">
+                        <label className="block text-[11px] font-semibold text-muted">
+                          Disciplina
+                          <select
+                            className="input-soft mt-1 text-xs"
+                            value={pomoSubject}
+                            onChange={(e) => {
+                              setPomoSubject(e.target.value);
+                              setPomoTopic('');
+                            }}
+                          >
+                            <option value="">Selecionar disciplina...</option>
+                            {availableSubjects.map((s) => (
+                              <option key={s.key} value={s.key}>{s.key}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-[11px] font-semibold text-muted">
+                          Tópico de estudo
+                          <select
+                            className="input-soft mt-1 text-xs"
+                            value={pomoTopic}
+                            onChange={(e) => setPomoTopic(e.target.value)}
+                            disabled={!selectedSubjObj || availableTopics.length === 0}
+                          >
+                            <option value="">
+                              {!selectedSubjObj
+                                ? 'Escolha uma disciplina primeiro'
+                                : availableTopics.length === 0
+                                  ? 'Sem tópicos cadastrados'
+                                  : 'Selecionar tópico...'}
+                            </option>
+                            {availableTopics.map((t) => (
+                              <option key={t.id} value={t.title}>{t.title}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => setPomoRunning((v) => !v)} className="btn-sage px-6">
                           {pomoRunning ? 'Pausar' : 'Iniciar'}
@@ -2670,7 +3493,7 @@
                           e.preventDefault();
                           const mins = Number(manualMinutes || 0);
                           if (!mins || !pomoSubject.trim()) return;
-                          const key = pomoSubject.trim();
+                          const key = pomoTopic ? `${pomoSubject.trim()} — ${pomoTopic}` : pomoSubject.trim();
                           setState((p) => ({
                             ...p,
                             studyTimeBySubject: {
@@ -2711,7 +3534,8 @@
                       </div>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {studyTab === 'redacoes' && (
                   <div className="space-y-4">
@@ -3619,38 +4443,99 @@
 
             {activeTab === 'habitos' && (() => {
               const allHabits = state.habits || [];
+              const todayDateObj = new Date(`${todayIso}T12:00:00`);
+              const currentYear = todayDateObj.getFullYear();
+              const currentMonth = todayDateObj.getMonth();
+              const monthLabel = todayDateObj.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+              const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+              const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+
+              // Gera os 7 dias da semana atual (Seg → Dom) com data real ISO (YYYY-MM-DD)
+              const dow = todayDateObj.getDay(); // 0=Dom, 1=Seg...
+              const diffToMonday = dow === 0 ? -6 : 1 - dow;
+              const weekDates = Array.from({ length: 7 }, (_, i) => {
+                const d = new Date(todayDateObj);
+                d.setDate(todayDateObj.getDate() + diffToMonday + i);
+                const iso = getLocalDateISO(d);
+                return {
+                  iso,
+                  dayNum: String(d.getDate()).padStart(2, '0'),
+                  monthNum: String(d.getMonth() + 1).padStart(2, '0'),
+                  label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`,
+                  isToday: iso === todayIso
+                };
+              });
+
+              const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-`;
+              const monthDays = Array.from({ length: daysInCurrentMonth }, (_, i) => {
+                const day = i + 1;
+                const iso = `${monthPrefix}${String(day).padStart(2, '0')}`;
+                return {
+                  day,
+                  iso,
+                  isToday: iso === todayIso
+                };
+              });
+
+              const getHabitCompletedDates = (h) => {
+                const base = Array.isArray(h.completedDates) ? [...h.completedDates] : [];
+                if (h.done && !base.includes(todayIso)) base.push(todayIso);
+                return [...new Set(base)].sort();
+              };
+
+              const getHabitStreak = (datesSet) => {
+                let streak = 0;
+                const cursor = new Date(`${todayIso}T12:00:00`);
+                // Se hoje ainda não foi marcado, começa a contar a partir de ontem para não zerar injustamente
+                if (!datesSet.has(getLocalDateISO(cursor))) {
+                  cursor.setDate(cursor.getDate() - 1);
+                }
+                while (datesSet.has(getLocalDateISO(cursor))) {
+                  streak += 1;
+                  cursor.setDate(cursor.getDate() - 1);
+                }
+                return streak;
+              };
+
               const totalH = allHabits.length;
-              const doneH = allHabits.filter((h) => h.done).length;
+              const doneH = allHabits.filter((h) => getHabitCompletedDates(h).includes(todayIso)).length;
               const pctH = totalH ? Math.round((doneH / totalH) * 100) : 0;
-              const avgStreak = totalH ? Math.round(allHabits.reduce((a, h) => a + Number(h.streak || 0), 0) / totalH) : 0;
-              const bestStreak = totalH ? Math.max(...allHabits.map((h) => Number(h.streak || 0))) : 0;
-              const linkedCount = allHabits.filter((h) => h.linkedGoalId).length;
-              const weekDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+              const allStreaks = allHabits.map((h) => getHabitStreak(new Set(getHabitCompletedDates(h))));
+              const avgStreak = totalH ? Math.round(allStreaks.reduce((a, b) => a + b, 0) / totalH) : 0;
+              const bestStreak = totalH ? Math.max(...allStreaks) : 0;
+              const totalMonthChecks = allHabits.reduce(
+                (acc, h) => acc + getHabitCompletedDates(h).filter((d) => d.startsWith(monthPrefix)).length,
+                0
+              );
 
               const filteredHabits = allHabits.filter((h) => {
+                const isDoneToday = getHabitCompletedDates(h).includes(todayIso);
                 const matchCat = habitCategoryFilter === 'Todas' || (h.category || 'Saúde') === habitCategoryFilter;
                 const matchStatus =
                   habitStatusFilter === 'Todos' ||
-                  (habitStatusFilter === 'Feitos' && h.done) ||
-                  (habitStatusFilter === 'Pendentes' && !h.done) ||
+                  (habitStatusFilter === 'Feitos' && isDoneToday) ||
+                  (habitStatusFilter === 'Pendentes' && !isDoneToday) ||
                   (habitStatusFilter === 'Vinculados' && Boolean(h.linkedGoalId));
                 return matchCat && matchStatus;
               });
 
-              const toggleHabitDay = (habitId, dayIndex) => {
+              const toggleHabitDate = (habitId, dateIso) => {
                 setState((p) => ({
                   ...p,
                   habits: (p.habits || []).map((x) => {
                     if (x.id !== habitId) return x;
-                    const currentDays = Array.isArray(x.weekDaysDone) && x.weekDaysDone.length === 7
-                      ? [...x.weekDaysDone]
-                      : [false, false, false, false, false, false, false];
-                    currentDays[dayIndex] = !currentDays[dayIndex];
-                    const nextStreak = currentDays.filter(Boolean).length;
+                    const current = Array.isArray(x.completedDates) ? [...x.completedDates] : [];
+                    if (x.done && !current.includes(todayIso)) current.push(todayIso);
+                    const hasDate = current.includes(dateIso);
+                    const nextDates = hasDate
+                      ? current.filter((d) => d !== dateIso)
+                      : [...current, dateIso].sort();
+                    const nextSet = new Set(nextDates);
                     return {
                       ...x,
-                      weekDaysDone: currentDays,
-                      streak: Math.max(Number(x.streak || 0), nextStreak)
+                      completedDates: nextDates,
+                      done: nextSet.has(todayIso),
+                      streak: getHabitStreak(nextSet)
                     };
                   })
                 }));
@@ -3661,8 +4546,13 @@
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h1 className="font-serif-title text-3xl font-bold">Hábitos</h1>
-                      <p className="text-sm text-muted">Acompanhe consistência, frequência semanal, gatilhos e vínculo direto com suas metas.</p>
+                      <p className="text-sm text-muted">
+                        Hoje: <strong className="text-ink">{todayIso.split('-').reverse().join('/')}</strong> • Controle diário por data real, sem perda de histórico na virada das 00h.
+                      </p>
                     </div>
+                    <span className="text-xs font-semibold px-3 py-1.5 rounded-full bg-sageSoft text-sage capitalize">
+                      {monthLabel} • {totalMonthChecks} marcação(ões) no mês
+                    </span>
                   </div>
 
                   {/* KPIs */}
@@ -3684,8 +4574,8 @@
                       <div className="text-2xl font-bold text-ink mt-1">{bestStreak} dias</div>
                     </div>
                     <div className="card p-4 col-span-2 md:col-span-1">
-                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Vinculados a metas</div>
-                      <div className="text-2xl font-bold text-sage mt-1">{linkedCount}</div>
+                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">No mês atual</div>
+                      <div className="text-2xl font-bold text-sage mt-1">{totalMonthChecks}</div>
                     </div>
                   </div>
 
@@ -3706,7 +4596,7 @@
                             notes: newHabit.notes || '',
                             targetDays: Number(newHabit.targetDays || 21),
                             linkedGoalId: newHabit.linkedGoalId || '',
-                            weekDaysDone: [false, false, false, false, false, false, false],
+                            completedDates: [],
                             done: false,
                             streak: 0
                           },
@@ -3806,24 +4696,102 @@
                     </div>
                   </div>
 
-                  {/* Cards detalhados de hábitos */}
+                  {/* Acompanhamento Mensal Consolidado (Grade por data do dia) */}
+                  <div className="card p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-serif-title font-bold text-base capitalize">Acompanhamento mensal — {monthLabel}</h2>
+                        <p className="text-[11px] text-muted">Clique em qualquer data para marcar ou desmarcar o hábito naquele dia.</p>
+                      </div>
+                      <span className="text-[11px] text-muted">
+                        Coluna destacada = hoje ({todayIso.slice(8, 10)}/{todayIso.slice(5, 7)})
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                          <tr className="border-b border-borderSoft text-muted">
+                            <th className="py-2 pr-3 font-semibold sticky left-0 bg-white min-w-[160px]">Hábito</th>
+                            {monthDays.map((md) => (
+                              <th
+                                key={md.iso}
+                                className={`py-2 px-1 text-center font-semibold min-w-[26px] ${md.isToday ? 'text-sage bg-sageSoft/70 rounded-t-lg' : ''}`}
+                              >
+                                {md.day}
+                              </th>
+                            ))}
+                            <th className="py-2 pl-3 text-right font-semibold min-w-[60px]">Mês</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredHabits.map((h) => {
+                            const datesList = getHabitCompletedDates(h);
+                            const datesSet = new Set(datesList);
+                            const monthDoneCount = datesList.filter((d) => d.startsWith(monthPrefix)).length;
+                            return (
+                              <tr key={h.id} className="border-b border-borderSoft/50 last:border-0">
+                                <td className="py-2 pr-3 font-medium text-ink sticky left-0 bg-white truncate max-w-[180px]">{h.title}</td>
+                                {monthDays.map((md) => {
+                                  const checked = datesSet.has(md.iso);
+                                  return (
+                                    <td
+                                      key={md.iso}
+                                      className={`py-1.5 px-0.5 text-center ${md.isToday ? 'bg-sageSoft/40' : ''}`}
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleHabitDate(h.id, md.iso)}
+                                        className={`w-5 h-5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                                          checked
+                                            ? 'bg-sage text-white'
+                                            : md.isToday
+                                              ? 'border border-sage/60 bg-white text-transparent hover:bg-sageSoft'
+                                              : 'bg-cream/80 text-transparent hover:bg-borderSoft/70'
+                                        }`}
+                                        title={`${h.title} — ${md.iso.split('-').reverse().join('/')}`}
+                                      >
+                                        ✓
+                                      </button>
+                                    </td>
+                                  );
+                                })}
+                                <td className="py-2 pl-3 text-right font-bold text-sage">
+                                  {monthDoneCount}/{daysInCurrentMonth}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {filteredHabits.length === 0 && (
+                            <tr>
+                              <td colSpan={daysInCurrentMonth + 2} className="py-6 text-center text-muted">
+                                Nenhum hábito encontrado para exibir no calendário mensal.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Cards detalhados de hábitos com datas reais da semana */}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredHabits.map((h) => {
                       const target = Math.max(1, Number(h.targetDays || 21));
-                      const streak = Number(h.streak || 0);
-                      const prog = Math.min(100, Math.round((streak / target) * 100));
+                      const datesList = getHabitCompletedDates(h);
+                      const datesSet = new Set(datesList);
+                      const isDoneToday = datesSet.has(todayIso);
+                      const streak = getHabitStreak(datesSet);
+                      const monthDoneCount = datesList.filter((d) => d.startsWith(monthPrefix)).length;
+                      const prog = Math.min(100, Math.round((monthDoneCount / target) * 100));
                       const linkedGoal = (state.goals || []).find((g) => g.id === h.linkedGoalId);
-                      const weekFlags = Array.isArray(h.weekDaysDone) && h.weekDaysDone.length === 7
-                        ? h.weekDaysDone
-                        : [false, false, false, false, false, false, false];
                       const isEditing = editingHabitId === h.id;
 
                       return (
-                        <div key={h.id} className={`card p-5 space-y-3.5 flex flex-col justify-between ${h.done ? 'border-sage/50 bg-sageSoft/20' : ''}`}>
+                        <div key={h.id} className={`card p-5 space-y-3.5 flex flex-col justify-between ${isDoneToday ? 'border-sage/50 bg-sageSoft/20' : ''}`}>
                           <div className="space-y-2.5">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className={`font-bold text-sm ${h.done ? 'line-through text-muted' : ''}`}>{h.title}</div>
+                                <div className={`font-bold text-sm ${isDoneToday ? 'line-through text-muted' : ''}`}>{h.title}</div>
                                 <div className="text-[11px] text-muted flex flex-wrap items-center gap-1.5 mt-0.5">
                                   <span className="px-2 py-0.5 rounded-full bg-cream border border-borderSoft">{h.category || 'Saúde'}</span>
                                   <span>{h.frequency || 'Diário'}</span>
@@ -3841,24 +4809,11 @@
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setState((p) => ({
-                                      ...p,
-                                      habits: (p.habits || []).map((x) =>
-                                        x.id === h.id
-                                          ? {
-                                              ...x,
-                                              done: !x.done,
-                                              streak: !x.done ? Number(x.streak || 0) + 1 : Math.max(0, Number(x.streak || 0) - 1)
-                                            }
-                                          : x
-                                      )
-                                    }))
-                                  }
-                                  className={`w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer ${h.done ? 'bg-sage border-sage text-white' : 'border-[#d5cec3]'}`}
-                                  title="Marcar hoje"
+                                  onClick={() => toggleHabitDate(h.id, todayIso)}
+                                  className={`w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer ${isDoneToday ? 'bg-sage border-sage text-white' : 'border-[#d5cec3]'}`}
+                                  title={`Marcar hoje (${todayIso.split('-').reverse().join('/')})`}
                                 >
-                                  {h.done && '✓'}
+                                  {isDoneToday && '✓'}
                                 </button>
                               </div>
                             </div>
@@ -3953,27 +4908,32 @@
                           </div>
 
                           <div className="space-y-2.5 pt-2 border-t border-borderSoft">
-                            {/* Mini-grade semanal */}
+                            {/* Grade semanal com datas reais (dd/mm) */}
                             <div className="grid grid-cols-7 gap-1">
-                              {weekDays.map((d, idx) => (
-                                <button
-                                  key={d}
-                                  type="button"
-                                  onClick={() => toggleHabitDay(h.id, idx)}
-                                  className={`py-1 rounded-md text-[10px] font-semibold cursor-pointer transition ${
-                                    weekFlags[idx]
-                                      ? 'bg-sage text-white'
-                                      : 'bg-cream text-muted hover:bg-borderSoft/60'
-                                  }`}
-                                  title={`Marcar ${d}`}
-                                >
-                                  {d}
-                                </button>
-                              ))}
+                              {weekDates.map((wd) => {
+                                const checked = datesSet.has(wd.iso);
+                                return (
+                                  <button
+                                    key={wd.iso}
+                                    type="button"
+                                    onClick={() => toggleHabitDate(h.id, wd.iso)}
+                                    className={`py-1.5 rounded-md text-[10px] font-semibold cursor-pointer transition border ${
+                                      checked
+                                        ? 'bg-sage text-white border-sage'
+                                        : wd.isToday
+                                          ? 'bg-sageSoft/70 text-sage border-sage/40'
+                                          : 'bg-cream text-muted border-transparent hover:bg-borderSoft/60'
+                                    }`}
+                                    title={`Marcar ${wd.label}`}
+                                  >
+                                    {wd.dayNum}/{wd.monthNum}
+                                  </button>
+                                );
+                              })}
                             </div>
 
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-muted">Sequência: <strong className="text-ink">{streak}/{target} dias</strong></span>
+                              <span className="text-muted">Mês: <strong className="text-ink">{monthDoneCount}/{target} dias</strong> • Streak: <strong className="text-sage">{streak}d</strong></span>
                               <span className="font-bold text-sage">{prog}%</span>
                             </div>
                             <div className="h-2 rounded-full bg-cream overflow-hidden">
@@ -3982,7 +4942,7 @@
 
                             <div className="flex items-center justify-between pt-1">
                               <span className="text-[10px] text-muted">
-                                {h.done ? 'Concluído hoje' : 'Pendente hoje'}
+                                {isDoneToday ? `Concluído hoje (${todayIso.slice(8, 10)}/${todayIso.slice(5, 7)})` : `Pendente hoje (${todayIso.slice(8, 10)}/${todayIso.slice(5, 7)})`}
                               </span>
                               <button
                                 type="button"
@@ -4025,11 +4985,26 @@
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!newMedia.title.trim()) return;
+                    const totalP = Math.max(0, Number(newMedia.totalPages || 0));
+                    const readP = Math.max(0, Math.min(totalP || Number(newMedia.pagesRead || 0), Number(newMedia.pagesRead || 0)));
+                    const autoProg = newMedia.type === 'Livro' && totalP > 0
+                      ? Math.min(100, Math.round((readP / totalP) * 100))
+                      : Number(newMedia.progress || 0);
+                    const autoStatus = autoProg === 100 ? 'Concluído' : autoProg > 0 ? 'Lendo' : 'Quero ver';
                     setState((p) => ({
                       ...p,
-                      media: [{ id: uid(), ...newMedia, title: newMedia.title.trim(), progress: Number(newMedia.progress || 0), rating: Number(newMedia.rating || 0) }, ...p.media]
+                      media: [{
+                        id: uid(),
+                        ...newMedia,
+                        title: newMedia.title.trim(),
+                        totalPages: totalP,
+                        pagesRead: readP,
+                        progress: autoProg,
+                        status: autoStatus,
+                        rating: Number(newMedia.rating || 0)
+                      }, ...p.media]
                     }));
-                    setNewMedia({ title: '', author: '', genre: '', type: 'Livro', status: 'Quero ver', progress: 0, rating: 0, cover: '', notes: '' });
+                    setNewMedia({ title: '', author: '', genre: '', type: 'Livro', status: 'Quero ver', progress: 0, totalPages: '', pagesRead: '', rating: 0, cover: '', notes: '' });
                   }}
                   className="card p-5 grid grid-cols-1 md:grid-cols-12 gap-3"
                 >
@@ -4042,6 +5017,37 @@
                   </select>
                   <input className="input-soft md:col-span-3" placeholder="URL da capa..." value={newMedia.cover} onChange={(e) => setNewMedia({ ...newMedia, cover: e.target.value })} />
                   <button type="submit" className="btn-sage md:col-span-2 w-full">Adicionar</button>
+                  {newMedia.type === 'Livro' && (
+                    <div className="md:col-span-12 flex flex-wrap items-center gap-3 pt-1">
+                      <label className="flex items-center gap-2 text-xs text-muted">
+                        Páginas lidas:
+                        <input
+                          type="number"
+                          min="0"
+                          className="input-soft py-1.5 w-24 text-xs"
+                          placeholder="0"
+                          value={newMedia.pagesRead}
+                          onChange={(e) => setNewMedia({ ...newMedia, pagesRead: e.target.value })}
+                        />
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-muted">
+                        Total de páginas:
+                        <input
+                          type="number"
+                          min="1"
+                          className="input-soft py-1.5 w-24 text-xs"
+                          placeholder="Ex: 320"
+                          value={newMedia.totalPages}
+                          onChange={(e) => setNewMedia({ ...newMedia, totalPages: e.target.value })}
+                        />
+                      </label>
+                      {Number(newMedia.totalPages || 0) > 0 && (
+                        <span className="text-xs font-semibold text-sage">
+                          Progresso automático: {Math.min(100, Math.round((Math.max(0, Number(newMedia.pagesRead || 0)) / Number(newMedia.totalPages)) * 100))}%
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </form>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -4064,25 +5070,97 @@
                           {m.notes && <p className="text-[10px] text-muted mt-0.5 line-clamp-1">{m.notes}</p>}
                         </div>
 
-                        <div className="space-y-1 pt-1 border-t border-borderSoft">
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span>Progresso</span>
-                            <strong>{m.progress || 0}%</strong>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            className="w-full accent-[#636f68] h-1.5"
-                            value={m.progress || 0}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setState((p) => ({
-                                ...p,
-                                media: p.media.map((x) => x.id === m.id ? { ...x, progress: val, status: val === 100 ? 'Concluído' : val > 0 ? 'Lendo' : 'Quero ver' } : x)
-                              }));
-                            }}
-                          />
+                        <div className="space-y-1.5 pt-1 border-t border-borderSoft">
+                          {m.type === 'Livro' ? (
+                            <>
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-muted">Páginas</span>
+                                <strong className="text-sage">{m.progress || 0}%</strong>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[10px]">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  className="input-soft py-0.5 px-1.5 w-14 text-[10px] text-center"
+                                  title="Páginas lidas"
+                                  placeholder="Lidas"
+                                  value={m.pagesRead ?? 0}
+                                  onChange={(e) => {
+                                    const totalP = Math.max(0, Number(m.totalPages || 0));
+                                    const readVal = Math.max(0, Number(e.target.value || 0));
+                                    const clamped = totalP > 0 ? Math.min(totalP, readVal) : readVal;
+                                    const nextProg = totalP > 0 ? Math.min(100, Math.round((clamped / totalP) * 100)) : (m.progress || 0);
+                                    setState((p) => ({
+                                      ...p,
+                                      media: p.media.map((x) =>
+                                        x.id === m.id
+                                          ? {
+                                              ...x,
+                                              pagesRead: clamped,
+                                              progress: nextProg,
+                                              status: nextProg === 100 ? 'Concluído' : nextProg > 0 ? 'Lendo' : 'Quero ver'
+                                            }
+                                          : x
+                                      )
+                                    }));
+                                  }}
+                                />
+                                <span className="text-muted">/</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  className="input-soft py-0.5 px-1.5 w-14 text-[10px] text-center"
+                                  title="Total de páginas"
+                                  placeholder="Total"
+                                  value={m.totalPages ?? ''}
+                                  onChange={(e) => {
+                                    const totalVal = Math.max(0, Number(e.target.value || 0));
+                                    const readP = Math.max(0, Number(m.pagesRead || 0));
+                                    const clamped = totalVal > 0 ? Math.min(totalVal, readP) : readP;
+                                    const nextProg = totalVal > 0 ? Math.min(100, Math.round((clamped / totalVal) * 100)) : (m.progress || 0);
+                                    setState((p) => ({
+                                      ...p,
+                                      media: p.media.map((x) =>
+                                        x.id === m.id
+                                          ? {
+                                              ...x,
+                                              totalPages: totalVal,
+                                              pagesRead: clamped,
+                                              progress: nextProg,
+                                              status: nextProg === 100 ? 'Concluído' : nextProg > 0 ? 'Lendo' : 'Quero ver'
+                                            }
+                                          : x
+                                      )
+                                    }));
+                                  }}
+                                />
+                              </div>
+                              <div className="h-1.5 rounded-full bg-cream overflow-hidden">
+                                <div className="h-full bg-sage transition-all" style={{ width: `${m.progress || 0}%` }} />
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span>Progresso</span>
+                                <strong>{m.progress || 0}%</strong>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                className="w-full accent-[#636f68] h-1.5"
+                                value={m.progress || 0}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  setState((p) => ({
+                                    ...p,
+                                    media: p.media.map((x) => x.id === m.id ? { ...x, progress: val, status: val === 100 ? 'Concluído' : val > 0 ? 'Lendo' : 'Quero ver' } : x)
+                                  }));
+                                }}
+                              />
+                            </>
+                          )}
                           <div className="flex items-center justify-between">
                             <div className="flex gap-0.5">
                               {[1, 2, 3, 4, 5].map((star) => (
@@ -4809,6 +5887,16 @@
 
                 <div className="card p-6 space-y-3">
                   <h2 className="font-serif-title font-bold text-base">Backup & Dados</h2>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-3 py-1 rounded-full bg-sageSoft text-sage font-semibold">
+                      Nuvem: {cloudStatus}
+                    </span>
+                    {cloudUser && (
+                      <span className="text-[11px] text-muted break-all">
+                        ID da conta: {cloudUser.uid}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={handleExportJson} className="btn-sage">Exportar backup (.json)</button>
                     <label className="btn-pill bg-cream border border-borderSoft text-ink cursor-pointer">
