@@ -23,11 +23,11 @@
             borderSoft: '#e8e2d8',
             ink: '#2d2b28',
             muted: '#7a746c',
-            sage: '#636f68',
-            sageDark: '#515c56',
-            sageSoft: '#eef1ef',
+            sage: '#a86b74',
+            sageDark: '#8b545c',
+            sageSoft: '#f4e7e9',
             blush: '#f4e6e3',
-            blushText: '#9c5b52'
+            blushText: '#8b545c'
           }
         }
       }
@@ -35,7 +35,7 @@
   </script>
   <style>
     body {
-      background-color: #f5f2ed;
+      background-color: #f8f1f2;
       color: #2d2b28;
       font-family: Arial, Helvetica, sans-serif;
     }
@@ -83,7 +83,7 @@
       color: #9ba39e;
     }
     .nav-item-active {
-      box-shadow: 0 4px 12px rgba(99, 111, 104, 0.22);
+      box-shadow: 0 4px 12px rgba(168, 107, 116, 0.22);
     }
     .input-soft {
       width: 100%;
@@ -102,11 +102,11 @@
     }
     .input-soft:focus {
       outline: none;
-      border-color: #636f68;
-      box-shadow: 0 0 0 3px rgba(99, 111, 104, 0.14);
+      border-color: #a86b74;
+      box-shadow: 0 0 0 3px rgba(168, 107, 116, 0.14);
     }
     .btn-sage {
-      background: #636f68;
+      background: #a86b74;
       color: #ffffff;
       border-radius: 9999px;
       font-size: 13px;
@@ -116,7 +116,7 @@
       cursor: pointer;
     }
     .btn-sage:hover {
-      background: #515c56;
+      background: #8b545c;
     }
     .btn-pill {
       border-radius: 9999px;
@@ -267,6 +267,47 @@
       return Math.ceil((target - now) / (1000 * 60 * 60 * 24));
     }
 
+    function getBrazilNationalHolidays(year) {
+      // Calcula o domingo de Páscoa (Algoritmo de Meeus/Jones/Butcher)
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      const easter = new Date(year, month - 1, day);
+
+      const addDays = (base, days) => {
+        const dt = new Date(base);
+        dt.setDate(dt.getDate() + days);
+        return getLocalDateISO(dt);
+      };
+
+      return {
+        [`${year}-01-01`]: 'Confraternização Universal',
+        [addDays(easter, -47)]: 'Carnaval',
+        [addDays(easter, -2)]: 'Sexta-feira Santa',
+        [getLocalDateISO(easter)]: 'Páscoa',
+        [`${year}-04-21`]: 'Tiradentes',
+        [`${year}-05-01`]: 'Dia do Trabalhador',
+        [addDays(easter, 60)]: 'Corpus Christi',
+        [`${year}-09-07`]: 'Independência do Brasil',
+        [`${year}-10-12`]: 'Nossa Senhora Aparecida',
+        [`${year}-11-02`]: 'Finados',
+        [`${year}-11-15`]: 'Proclamação da República',
+        [`${year}-11-20`]: 'Dia da Consciência Negra',
+        [`${year}-12-25`]: 'Natal'
+      };
+    }
+
     function buildGoogleCalendarUrl(ev) {
       const dateClean = String(ev?.date || '').replace(/-/g, '');
       if (dateClean.length !== 8) return 'https://calendar.google.com/calendar/render';
@@ -324,7 +365,7 @@
         darkMode: false,
         fontFamily: 'arial',
         fontSize: 'normal',
-        accentColor: 'sage',
+        accentColor: 'rose',
         fullWidth: true
       },
       countdown: {
@@ -340,6 +381,9 @@
         { id: uid(), text: 'Pagar fatura do cartão principal', tag: 'Finanças', done: true },
         { id: uid(), text: 'Organizar lista de compras da semana', tag: 'Casa', done: true }
       ],
+      workTasks: [],
+      workDates: [],
+      workPurchases: [],
       habits: [
         { id: uid(), title: 'Ler 15 páginas', category: 'Estudos', done: false, streak: 5 },
         { id: uid(), title: '2L de água antes das 18h', category: 'Saúde', done: false, streak: 3 },
@@ -635,7 +679,7 @@
         'dailyLogs', 'tasksToday', 'habits', 'agenda', 'annualPlan',
         'studies', 'studyPdfs', 'essays', 'simulations', 'contests',
         'finances', 'homeMarket', 'homeRooms', 'homeWishlist', 'media',
-        'wheelOfLife', 'goals'
+        'wheelOfLife', 'goals', 'workTasks', 'workDates', 'workPurchases'
       ];
       for (const k of arrayKeys) {
         if (Array.isArray(incoming[k])) {
@@ -653,6 +697,8 @@
       switch (name) {
         case 'panel':
           return <svg viewBox="0 0 24 24" {...common}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>;
+        case 'work':
+          return <svg viewBox="0 0 24 24" {...common}><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg>;
         case 'agenda':
           return <svg viewBox="0 0 24 24" {...common}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>;
         case 'annual':
@@ -693,6 +739,8 @@
           return <svg viewBox="0 0 24 24" {...common}><circle cx="12" cy="12" r="9"/><path d="M9 15h6M9 9h.01M15 9h.01"/></svg>;
         case 'frown':
           return <svg viewBox="0 0 24 24" {...common}><circle cx="12" cy="12" r="9"/><path d="M16 16s-1.5-2-4-2-4 2-4 2M9 9h.01M15 9h.01"/></svg>;
+        case 'dumbbell':
+          return <svg viewBox="0 0 24 24" {...common}><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11M3 12h3.5M17.5 12H21"/></svg>;
         default:
           return null;
       }
@@ -700,6 +748,7 @@
 
     const NAV_ITEMS = [
       { id: 'painel', label: 'Meu painel', icon: 'panel', group: 'Principal' },
+      { id: 'trabalho', label: 'Trabalho', icon: 'work', group: 'Principal' },
       { id: 'agenda', label: 'Agenda', icon: 'agenda', group: 'Principal' },
       { id: 'anual', label: 'Planejamento anual', icon: 'annual', group: 'Principal' },
       { id: 'estudos', label: 'Estudos', icon: 'studies', group: 'Foco & Evolução' },
@@ -773,6 +822,9 @@
       const [newGoal, setNewGoal] = useState({ title: '', area: 'Pessoal', priority: 'Média', deadline: '', unit: '%', currentValue: 0, targetValue: 100, notes: '' });
       const [newGoalStep, setNewGoalStep] = useState({});
       const [editingGoalId, setEditingGoalId] = useState(null);
+      const [newWorkTask, setNewWorkTask] = useState({ title: '', priority: 'Média', dueDate: '' });
+      const [newWorkDate, setNewWorkDate] = useState({ title: '', date: '', note: '' });
+      const [newWorkPurchase, setNewWorkPurchase] = useState({ item: '', price: '', link: '' });
       const [habitCategoryFilter, setHabitCategoryFilter] = useState('Todas');
       const [habitStatusFilter, setHabitStatusFilter] = useState('Todos');
       const [editingHabitId, setEditingHabitId] = useState(null);
@@ -1564,9 +1616,6 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
         if (todayStudyMinutes < 50) {
           tips.push('Ainda há pouco tempo de foco registrado hoje — um Pomodoro de 25min já destrava o ritmo.');
         }
-        if (pendingTasks > 0) {
-          tips.push(`Faltam ${pendingTasks} tarefa(s) e ${pendingHabits} hábito(s) para fechar o dia.`);
-        }
         if (sleepH > 0 && sleepH < sleepGoalH - 1) {
           tips.push(`Sono abaixo da meta (${sleepH}h/${sleepGoalH}h): priorize pausas curtas hoje.`);
         }
@@ -1705,7 +1754,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
       useEffect(() => {
         const prof = state.profile || {};
         const palettes = {
-          sage: { bg: '#f5f2ed', sidebar: '#faf8f5', accent: '#636f68', accentDark: '#515c56', soft: '#eef1ef' },
+          sage: { bg: '#f5f2ed', sidebar: '#faf8f5', accent: '#636f68', accentDark: '#4f5a54', soft: '#e8ede9' },
           terracotta: { bg: '#f6f0ec', sidebar: '#fbf7f5', accent: '#9c5b52', accentDark: '#7f4740', soft: '#f4e6e3' },
           ocean: { bg: '#eff3f5', sidebar: '#f7f9fa', accent: '#4d6f82', accentDark: '#3c5868', soft: '#e6eff3' },
           olive: { bg: '#f3f4ed', sidebar: '#f9faf5', accent: '#6b7548', accentDark: '#555e38', soft: '#eef0e4' },
@@ -1715,9 +1764,10 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
           cocoa: { bg: '#f5f1ed', sidebar: '#faf7f4', accent: '#785a4a', accentDark: '#5e4538', soft: '#efe7e1' },
           slate: { bg: '#f0f2f4', sidebar: '#f7f8fa', accent: '#4a5568', accentDark: '#374151', soft: '#e6eaee' },
           amber: { bg: '#f7f3eb', sidebar: '#fbf9f4', accent: '#a47e3b', accentDark: '#87652c', soft: '#f4ecdb' },
-          eucalyptus: { bg: '#eff5f3', sidebar: '#f6faf9', accent: '#48786d', accentDark: '#375e55', soft: '#e4efec' }
+          eucalyptus: { bg: '#eff5f3', sidebar: '#f6faf9', accent: '#48786d', accentDark: '#375e55', soft: '#e4efec' },
+          black: { bg: '#f2f2f2', sidebar: '#fafafa', accent: '#18181b', accentDark: '#09090b', soft: '#e4e4e7' }
         };
-        const pal = palettes[prof.accentColor] || palettes.sage;
+        const pal = palettes[prof.accentColor] || palettes.rose;
 
         const fontMap = {
           arial: 'Arial, Helvetica, sans-serif',
@@ -1947,29 +1997,13 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
 
             {activeTab === 'painel' && (() => {
               const painelSections = [
-                { key: 'topRow', defaultOrder: 0, defaultSize: 'wide' },
-                { key: 'healthRow', defaultOrder: 1, defaultSize: 'wide' },
-                { key: 'tasksHabitsRow', defaultOrder: 2, defaultSize: 'wide' }
+                { key: 'healthRow', defaultOrder: 0, defaultSize: 'wide' }
               ];
               const orderedKeys = [...painelSections]
                 .sort((a, b) => getCardLayout('painel', a.key, a.defaultOrder, a.defaultSize).order - getCardLayout('painel', b.key, b.defaultOrder, b.defaultSize).order)
                 .map((s) => s.key);
 
               const sectionMap = {
-                topRow: (
-                  <div key="topRow" className={`${sizeToColSpan(getCardLayout('painel', 'topRow', 0, 'wide').size)}`}>
-                    {renderLayoutToolbar('painel', orderedKeys, 'topRow', 0, 'wide')}
-                    <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="text-[10px] uppercase tracking-widest text-muted font-semibold shrink-0">Como você está hoje?</div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 max-w-2xl">
-                        {renderMoodButton('Radiante', 'sparkle')}
-                        {renderMoodButton('Bem', 'smile')}
-                        {renderMoodButton('Neutro', 'meh')}
-                        {renderMoodButton('Cansada', 'frown')}
-                      </div>
-                    </div>
-                  </div>
-                ),
                 healthRow: (() => {
                   const h = state.health || DEFAULT_STATE.health;
                   const waterL = Number(h.water || 0);
@@ -1985,258 +2019,165 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     }));
 
                   return (
-                    <div key="healthRow" className={`${sizeToColSpan(getCardLayout('painel', 'healthRow', 1, 'wide').size)}`}>
-                      {renderLayoutToolbar('painel', orderedKeys, 'healthRow', 1, 'wide')}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                        <div className="card p-5 flex flex-col justify-between gap-3">
-                          <div className="flex items-center justify-between">
-                            <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Hidratação hoje</div>
-                            <span className="text-xs font-bold text-sage">{Math.round(waterL * 1000)} mL</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-cream overflow-hidden">
-                            <div className="h-full bg-sage transition-all" style={{ width: `${waterPct}%` }} />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => updateHealthPanel({ water: Math.max(0, Number((waterL - 0.25).toFixed(2))) })}
-                              className="btn-pill bg-cream text-ink text-xs py-1.5 px-3"
-                            >
-                              -250ml
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateHealthPanel({ water: Number((waterL + 0.25).toFixed(2)) })}
-                              className="btn-sage text-xs py-1.5 px-4 flex-1"
-                            >
-                              +250ml
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="card p-5 flex flex-col justify-between gap-3">
-                          <div className="flex items-center justify-between">
-                            <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Sono da noite</div>
-                            <span className="text-xs font-bold text-sage">{sleepH}h / {sleepGoalH}h</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-cream overflow-hidden">
-                            <div className="h-full bg-sage transition-all" style={{ width: `${sleepPct}%` }} />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => updateHealthPanel({ sleep: Math.max(0, Number((sleepH - 0.5).toFixed(1))) })}
-                              className="btn-pill bg-cream text-ink text-xs py-1.5 px-3"
-                            >
-                              -0.5h
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateHealthPanel({ sleep: Number((sleepH + 0.5).toFixed(1)) })}
-                              className="btn-sage text-xs py-1.5 px-4 flex-1"
-                            >
-                              +0.5h sono
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="card p-5 flex flex-col justify-between gap-2.5">
-                          {(() => {
-                            const dayKeys = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-                            const todayKey = dayKeys[new Date().getDay()];
-                            const workoutsList = h.workouts || [];
-                            const todayWorkout = workoutsList.find((w) => w.day === todayKey) || workoutsList[0];
-
-                            return (
-                              <>
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Treino de hoje ({todayKey})</div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setActiveTab('saude')}
-                                    className="text-[11px] text-sage font-semibold hover:underline cursor-pointer"
-                                  >
-                                    Fichas
-                                  </button>
-                                </div>
-
-                                {todayWorkout ? (
-                                  <div className="space-y-2">
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="min-w-0">
-                                        <div className={`text-sm font-bold truncate ${todayWorkout.done ? 'line-through text-muted' : ''}`}>
-                                          {todayWorkout.name}
-                                        </div>
-                                        <div className="text-[11px] text-muted truncate">{todayWorkout.focus}</div>
-                                      </div>
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(todayWorkout.done)}
-                                        onChange={() =>
-                                          updateHealthPanel({
-                                            workouts: workoutsList.map((item) =>
-                                              item.id === todayWorkout.id ? { ...item, done: !item.done } : item
-                                            )
-                                          })
-                                        }
-                                        className="w-4 h-4 accent-[#636f68] rounded shrink-0 mt-0.5 cursor-pointer"
-                                      />
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-2 pt-1">
-                                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${todayWorkout.done ? 'bg-sageSoft text-sage' : 'bg-cream text-muted'}`}>
-                                        {todayWorkout.done ? 'Concluído' : 'Pendente'}
-                                      </span>
-                                      <a
-                                        href={todayWorkout.hevyUrl || 'https://hevy.com/'}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="text-[11px] px-2.5 py-0.5 rounded-full bg-sageSoft text-sage font-semibold hover:bg-sage hover:text-white transition"
-                                      >
-                                        Abrir no Hevy ↗
-                                      </a>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="text-xs text-muted py-2">Nenhum treino cadastrado.</div>
-                                )}
-                              </>
-                            );
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })(),
-                tasksHabitsRow: (
-                  <div key="tasksHabitsRow" className={`${sizeToColSpan(getCardLayout('painel', 'tasksHabitsRow', 2, 'wide').size)}`}>
-                    {renderLayoutToolbar('painel', orderedKeys, 'tasksHabitsRow', 2, 'wide')}
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                      <div className="lg:col-span-7 card p-6 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h2 className="font-serif-title font-bold text-lg">Tarefas de hoje</h2>
-                          <span className="text-xs text-muted">{tasksDoneCount}/{state.tasksToday.length} feitas</span>
-                        </div>
-
-                        <form onSubmit={handleAddQuickTask} className="flex items-center gap-2">
-                          <input
-                            className="input-soft rounded-full"
-                            placeholder="Adicionar tarefa rápida..."
-                            value={quickTask}
-                            onChange={(e) => setQuickTask(e.target.value)}
-                          />
-                          <select
-                            className="input-soft rounded-full w-auto shrink-0 text-xs"
-                            value={quickTaskTag}
-                            onChange={(e) => setQuickTaskTag(e.target.value)}
-                          >
-                            <option>Geral</option>
-                            <option>Estudos</option>
-                            <option>Finanças</option>
-                            <option>Casa</option>
-                            <option>Saúde</option>
-                          </select>
-                          <button type="submit" className="w-9 h-9 rounded-full bg-sage text-white flex items-center justify-center text-lg font-medium shrink-0 hover:bg-sageDark cursor-pointer">
-                            +
-                          </button>
-                        </form>
-
-                        <div className="space-y-2.5">
-                          {state.tasksToday.map((task) => (
-                            <div key={task.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-borderSoft bg-white/80">
-                              {editingTaskId === task.id ? (
-                                <div className="flex items-center gap-2 flex-1">
-                                  <input
-                                    className="input-soft py-1.5 text-xs"
-                                    value={editingTaskText}
-                                    onChange={(e) => setEditingTaskText(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        setState((prev) => ({
-                                          ...prev,
-                                          tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, text: editingTaskText.trim() || t.text } : t)
-                                        }));
-                                        setEditingTaskId(null);
-                                      }
-                                    }}
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setState((prev) => ({
-                                        ...prev,
-                                        tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, text: editingTaskText.trim() || t.text } : t)
-                                      }));
-                                      setEditingTaskId(null);
-                                    }}
-                                    className="btn-sage py-1.5 px-3 text-xs"
-                                  >
-                                    Salvar
-                                  </button>
-                                </div>
-                              ) : (
-                                <label className="flex items-center gap-3 flex-1 cursor-pointer min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(task.done)}
-                                    onChange={() =>
-                                      setState((prev) => ({
-                                        ...prev,
-                                        tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, done: !t.done } : t)
-                                      }))
-                                    }
-                                    className="w-4 h-4 accent-[#636f68] rounded shrink-0"
-                                  />
-                                  <span className={`text-sm truncate ${task.done ? 'line-through text-muted' : 'text-ink'}`}>
-                                    {task.text}
-                                  </span>
-                                </label>
-                              )}
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-cream border border-borderSoft text-muted">
-                                  {task.tag || 'Geral'}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingTaskId(task.id);
-                                    setEditingTaskText(task.text);
-                                  }}
-                                  className="text-muted hover:text-ink cursor-pointer"
-                                  title="Editar"
-                                >
-                                  <Icon name="pencil" className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setState((prev) => ({
-                                      ...prev,
-                                      tasksToday: prev.tasksToday.filter((t) => t.id !== task.id)
-                                    }))
-                                  }
-                                  className="text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                  title="Excluir"
-                                >
-                                  <Icon name="trash" className="w-3.5 h-3.5" />
-                                </button>
+                    <div key="healthRow" className={`${sizeToColSpan(getCardLayout('painel', 'healthRow', 0, 'wide').size)}`}>
+                      {renderLayoutToolbar('painel', orderedKeys, 'healthRow', 0, 'wide')}
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                        {/* Hidratação, Sono e Treino empilhados/lado a lado à esquerda */}
+                        <div className="lg:col-span-7 grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div className="card p-5 flex flex-col justify-between gap-3.5 bg-white border-borderSoft/80 shadow-[0_2px_14px_rgba(45,43,40,0.025)]">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[10px] uppercase tracking-[0.14em] text-muted font-bold">Hidratação</div>
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cream text-sage">{Math.round(waterL * 1000)} mL</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="h-2 rounded-full bg-cream overflow-hidden">
+                                <div className="h-full bg-sage rounded-full transition-all duration-300" style={{ width: `${waterPct}%` }} />
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-muted">
+                                <span>Meta: {waterGoalL}L</span>
+                                <span className="font-semibold text-sage">{waterPct}%</span>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => updateHealthPanel({ water: Math.max(0, Number((waterL - 0.25).toFixed(2))) })}
+                                className="btn-pill bg-cream/90 hover:bg-cream text-ink text-xs py-1.5 px-2.5 border border-borderSoft/60"
+                              >
+                                -250
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateHealthPanel({ water: Number((waterL + 0.25).toFixed(2)) })}
+                                className="btn-sage text-xs py-1.5 px-3 flex-1 shadow-sm"
+                              >
+                                +250ml
+                              </button>
+                            </div>
+                          </div>
 
-                      {/* Hábitos de hoje */}
-                      <div className="lg:col-span-5 card p-6 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h2 className="font-serif-title font-bold text-lg">Hábitos de hoje</h2>
-                          <span className="text-xs text-muted">{habitsDoneCount}/{state.habits.length} concluídos</span>
+                          <div className="card p-5 flex flex-col justify-between gap-3.5 bg-white border-borderSoft/80 shadow-[0_2px_14px_rgba(45,43,40,0.025)]">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-[10px] uppercase tracking-[0.14em] text-muted font-bold">Sono</div>
+                              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cream text-sage">{sleepH}h/{sleepGoalH}h</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              <div className="h-2 rounded-full bg-cream overflow-hidden">
+                                <div className="h-full bg-sage rounded-full transition-all duration-300" style={{ width: `${sleepPct}%` }} />
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] text-muted">
+                                <span>Descanso</span>
+                                <span className="font-semibold text-sage">{sleepPct}%</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => updateHealthPanel({ sleep: Math.max(0, Number((sleepH - 0.5).toFixed(1))) })}
+                                className="btn-pill bg-cream/90 hover:bg-cream text-ink text-xs py-1.5 px-2.5 border border-borderSoft/60"
+                              >
+                                -0.5h
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateHealthPanel({ sleep: Number((sleepH + 0.5).toFixed(1)) })}
+                                className="btn-sage text-xs py-1.5 px-3 flex-1 shadow-sm"
+                              >
+                                +0.5h
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="card p-5 flex flex-col justify-between gap-2.5 bg-white border-borderSoft/80 shadow-[0_2px_14px_rgba(45,43,40,0.025)]">
+                            {(() => {
+                              const dayKeys = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+                              const todayKey = dayKeys[new Date().getDay()];
+                              const workoutsList = h.workouts || [];
+                              const todayWorkout = workoutsList.find((w) => w.day === todayKey) || workoutsList[0];
+
+                              return (
+                                <>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-muted font-bold">
+                                      <Icon name="dumbbell" className="w-3.5 h-3.5 text-sage shrink-0" />
+                                      <span>Treino ({todayKey})</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveTab('saude')}
+                                      className="text-[10px] text-sage font-semibold hover:underline cursor-pointer"
+                                    >
+                                      Fichas →
+                                    </button>
+                                  </div>
+
+                                  {todayWorkout ? (
+                                    <div className="space-y-2.5">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                          <div className={`text-xs font-bold truncate ${todayWorkout.done ? 'line-through text-muted' : 'text-ink'}`}>
+                                            {todayWorkout.name}
+                                          </div>
+                                          <div className="text-[10px] text-muted truncate mt-0.5">{todayWorkout.focus}</div>
+                                        </div>
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(todayWorkout.done)}
+                                          onChange={() =>
+                                            updateHealthPanel({
+                                              workouts: workoutsList.map((item) =>
+                                                item.id === todayWorkout.id ? { ...item, done: !item.done } : item
+                                              )
+                                            })
+                                          }
+                                          className="w-4 h-4 accent-[#636f68] rounded shrink-0 mt-0.5 cursor-pointer"
+                                        />
+                                      </div>
+
+                                      <div className="flex items-center justify-between gap-1 pt-2 border-t border-borderSoft/60">
+                                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${todayWorkout.done ? 'bg-sageSoft text-sage' : 'bg-cream text-muted'}`}>
+                                          {todayWorkout.done ? 'Feito' : 'Pendente'}
+                                        </span>
+                                        <a
+                                          href={todayWorkout.hevyUrl || 'https://hevy.com/'}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-sage font-semibold hover:bg-sage hover:text-white transition"
+                                        >
+                                          Hevy ↗
+                                        </a>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="text-xs text-muted py-2">Nenhum treino cadastrado.</div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
                         </div>
-                        <div className="space-y-2.5">
-                          {state.habits.map((h) => (
-                            <div key={h.id} className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-borderSoft bg-white/80">
-                              <label className="flex items-center gap-3 flex-1 cursor-pointer min-w-0">
+
+                        {/* Hábitos de hoje ao lado de Hidratação, Sono e Treino */}
+                        <div className="lg:col-span-5 card p-5 space-y-3.5 bg-white border-borderSoft/80 shadow-[0_2px_14px_rgba(45,43,40,0.025)] flex flex-col justify-between">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-[10px] uppercase tracking-[0.14em] text-muted font-bold">Hábitos de hoje</div>
+                              <p className="text-[11px] text-muted mt-0.5">Constância com leveza no seu ritmo.</p>
+                            </div>
+                            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-cream text-sage shrink-0">
+                              {habitsDoneCount}/{state.habits.length}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {state.habits.map((h) => (
+                              <label
+                                key={h.id}
+                                className={`flex items-center gap-2.5 p-2.5 rounded-2xl border transition cursor-pointer ${
+                                  h.done
+                                    ? 'bg-cream/80 border-sage/35'
+                                    : 'bg-white border-borderSoft/80 hover:bg-cream/40'
+                                }`}
+                              >
                                 <input
                                   type="checkbox"
                                   checked={Boolean(h.done)}
@@ -2254,134 +2195,695 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                                       )
                                     }))
                                   }
-                                  className="w-4 h-4 accent-[#636f68] rounded shrink-0"
+                                  className="sr-only"
                                 />
-                                <div className="min-w-0">
-                                  <div className={`text-sm font-medium truncate ${h.done ? 'line-through text-muted' : 'text-ink'}`}>
+                                <span
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 border text-[11px] font-bold transition ${
+                                    h.done
+                                      ? 'bg-sage border-sage text-white'
+                                      : 'bg-cream/60 border-borderSoft text-muted'
+                                  }`}
+                                >
+                                  {h.done ? '✓' : '○'}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className={`text-xs font-semibold leading-snug truncate ${h.done ? 'line-through text-muted' : 'text-ink'}`}>
                                     {h.title}
                                   </div>
-                                  <div className="text-[11px] text-muted">{h.category} • {h.streak || 0} dias de sequência</div>
+                                  <div className="text-[10px] text-muted truncate">
+                                    {h.streak || 0}d • {h.category}
+                                  </div>
                                 </div>
                               </label>
-                              <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium shrink-0 ${h.done ? 'bg-sageSoft text-sage' : 'bg-cream text-muted'}`}>
-                                {h.done ? 'Feito hoje' : 'Pendente'}
-                              </span>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                )
+                  );
+                })()
               };
 
               return (
                 <div className="space-y-6">
-                  {/* Topo */}
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <h1 className="font-serif-title text-3xl font-bold tracking-tight">Olá, {state.profile.name}</h1>
-                      <p className="text-sm text-muted mt-0.5">
-                        {new Date(`${todayIso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })} • Seu panorama essencial de hoje.
-                      </p>
-                    </div>
-                    <button type="button" onClick={() => setActiveTab('agenda')} className="btn-sage">
-                      Abrir Agenda
-                    </button>
-                  </div>
-
-                  {/* Briefing Inteligente + Contagem Regressiva + Próxima disciplina do ciclo lado a lado */}
                   {(() => {
                     const cycleState = state.studyCycle || { currentIndex: 0, blocks: [] };
                     const blocks = Array.isArray(cycleState.blocks) ? cycleState.blocks : [];
                     const safeIdx = blocks.length > 0 ? cycleState.currentIndex % blocks.length : 0;
                     const nextBlock = blocks[safeIdx] || null;
+                    const ringRadius = 30;
+                    const ringCirc = 2 * Math.PI * ringRadius;
+                    const ringOffset = ringCirc - (smartBrief.score / 100) * ringCirc;
 
                     return (
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                        {/* Briefing inteligente */}
-                        <div className="lg:col-span-4 card p-5 flex flex-col justify-between gap-3">
-                          <div className="flex items-center gap-3.5">
-                            <div className="w-14 h-14 rounded-2xl bg-sageSoft border border-sage/25 flex flex-col items-center justify-center shrink-0">
-                              <span className="text-lg font-bold text-sage leading-none">{smartBrief.score}%</span>
-                              <span className="text-[9px] uppercase tracking-wider text-muted mt-0.5">Índice</span>
+                      <>
+                        {/* Card Hero + Glow Score unificados + Tarefas de hoje lado a lado */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                          <div className="lg:col-span-5 card p-6 sm:p-7 bg-gradient-to-br from-[#ffffff] via-[#fcfaf7] to-[#f4efe9] border-borderSoft/80 shadow-[0_2px_18px_rgba(45,43,40,0.03)] flex flex-col justify-between gap-5">
+                            <div className="space-y-2">
+                              <div className="text-[11px] uppercase tracking-[0.16em] text-muted font-semibold">
+                                {new Date(`${todayIso}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}
+                              </div>
+                              <h1 className="font-editorial-serif text-3xl sm:text-[36px] font-semibold tracking-tight leading-tight text-ink">
+                                Olá, <span className="font-normal text-sage">{state.profile.name}.</span>
+                              </h1>
+                              <p className="text-sm text-muted">
+                                Pequenos passos, mente leve e constância no que realmente importa hoje.
+                              </p>
                             </div>
+
+                            {/* Glow Score integrado dentro do card principal */}
+                            <div className="pt-4 border-t border-borderSoft/70 space-y-3">
+                              <div className="flex items-center gap-4">
+                                <div className="relative w-16 h-16 flex items-center justify-center shrink-0">
+                                  <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
+                                    <circle cx="40" cy="40" r={ringRadius} fill="none" stroke="#ece8e1" strokeWidth="7" />
+                                    <circle
+                                      cx="40"
+                                      cy="40"
+                                      r={ringRadius}
+                                      fill="none"
+                                      stroke="#a86b74"
+                                      strokeWidth="7"
+                                      strokeLinecap="round"
+                                      strokeDasharray={ringCirc}
+                                      strokeDashoffset={ringOffset}
+                                      className="transition-all duration-500"
+                                    />
+                                  </svg>
+                                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span className="font-editorial-serif text-base font-bold text-ink leading-none">{smartBrief.score}</span>
+                                    <span className="text-[8px] text-muted">/100</span>
+                                  </div>
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[10px] uppercase tracking-[0.14em] text-muted font-bold">Glow Score</div>
+                                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                                    <div className="font-serif-title font-bold text-sm text-ink truncate">{smartBrief.label}</div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveTab('agenda')}
+                                      className="btn-sage px-3.5 py-1.5 text-[11px] shadow-sm shrink-0 whitespace-nowrap"
+                                    >
+                                      Abrir Agenda →
+                                    </button>
+                                  </div>
+                                  <div className="text-[11px] text-muted mt-0.5 truncate">
+                                    Foco: <strong className="text-sage">{formatStudyMinutes(todayStudyMinutes)}</strong> • {tasksDoneCount}/{state.tasksToday.length} tarefas
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="lg:col-span-7 card p-5 sm:p-6 space-y-3.5 bg-white border-borderSoft/80 shadow-[0_2px_14px_rgba(45,43,40,0.025)] flex flex-col justify-between">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <h2 className="font-serif-title font-bold text-lg leading-tight">Tarefas de hoje</h2>
+                                <p className="text-[11px] text-muted mt-0.5">Foque no essencial para concluir o dia com leveza.</p>
+                              </div>
+                              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-cream text-sage shrink-0">
+                                {tasksDoneCount}/{state.tasksToday.length} feitas
+                              </span>
+                            </div>
+
+                            <form onSubmit={handleAddQuickTask} className="flex items-center gap-2">
+                              <input
+                                className="input-soft rounded-full bg-cream/60 py-2 text-xs"
+                                placeholder="Adicionar tarefa rápida..."
+                                value={quickTask}
+                                onChange={(e) => setQuickTask(e.target.value)}
+                              />
+                              <select
+                                className="input-soft rounded-full w-auto shrink-0 text-xs bg-cream/60 py-2"
+                                value={quickTaskTag}
+                                onChange={(e) => setQuickTaskTag(e.target.value)}
+                              >
+                                <option>Geral</option>
+                                <option>Estudos</option>
+                                <option>Finanças</option>
+                                <option>Casa</option>
+                                <option>Saúde</option>
+                              </select>
+                              <button type="submit" className="w-8 h-8 rounded-full bg-sage text-white flex items-center justify-center text-base font-medium shrink-0 hover:bg-sageDark cursor-pointer shadow-sm">
+                                +
+                              </button>
+                            </form>
+
+                            <div className="space-y-2 max-h-64 overflow-y-auto pr-1 flex-1">
+                              {state.tasksToday.map((task) => (
+                                <div key={task.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border border-borderSoft/80 bg-cream/25 hover:bg-cream/50 transition">
+                                  {editingTaskId === task.id ? (
+                                    <div className="flex items-center gap-2 flex-1">
+                                      <input
+                                        className="input-soft py-1 text-xs"
+                                        value={editingTaskText}
+                                        onChange={(e) => setEditingTaskText(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            setState((prev) => ({
+                                              ...prev,
+                                              tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, text: editingTaskText.trim() || t.text } : t)
+                                            }));
+                                            setEditingTaskId(null);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setState((prev) => ({
+                                            ...prev,
+                                            tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, text: editingTaskText.trim() || t.text } : t)
+                                          }));
+                                          setEditingTaskId(null);
+                                        }}
+                                        className="btn-sage py-1 px-3 text-xs"
+                                      >
+                                        Salvar
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <label className="flex items-center gap-2.5 flex-1 cursor-pointer min-w-0">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(task.done)}
+                                        onChange={() =>
+                                          setState((prev) => ({
+                                            ...prev,
+                                            tasksToday: prev.tasksToday.map((t) => t.id === task.id ? { ...t, done: !t.done } : t)
+                                          }))
+                                        }
+                                        className="w-4 h-4 accent-[#a86b74] rounded shrink-0 cursor-pointer"
+                                      />
+                                      <span className={`text-xs truncate ${task.done ? 'line-through text-muted' : 'text-ink font-medium'}`}>
+                                        {task.text}
+                                      </span>
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-borderSoft text-muted shrink-0 ml-auto">
+                                        {task.tag || 'Geral'}
+                                      </span>
+                                    </label>
+                                  )}
+                                  {editingTaskId !== task.id && (
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingTaskId(task.id);
+                                          setEditingTaskText(task.text);
+                                        }}
+                                        className="p-1 text-muted hover:text-ink cursor-pointer"
+                                        title="Editar tarefa"
+                                      >
+                                        <Icon name="pencil" className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setState((prev) => ({
+                                            ...prev,
+                                            tasksToday: prev.tasksToday.filter((t) => t.id !== task.id)
+                                          }))
+                                        }
+                                        className="p-1 text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                        title="Excluir tarefa"
+                                      >
+                                        <Icon name="trash" className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                              {state.tasksToday.length === 0 && (
+                                <div className="text-xs text-muted py-6 text-center">
+                                  Nenhuma tarefa para hoje. Adicione uma acima!
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Contagem Regressiva + Próxima disciplina do ciclo + Check-in emocional lado a lado */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                          {/* Contagem regressiva */}
+                          <div className="lg:col-span-3 rounded-[22px] p-5 bg-sage text-white flex flex-col justify-between gap-2.5 shadow-[0_10px_24px_rgba(168,107,116,0.18)] border border-white/10">
+                            <div className="text-[10px] uppercase tracking-[0.14em] opacity-80 font-bold">
+                              Contagem regressiva
+                            </div>
+                            <div className="font-serif-title font-bold text-base leading-snug truncate">
+                              {state.countdown.title}
+                            </div>
+                            <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-white/15">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="text-4xl sm:text-[42px] font-bold leading-none tracking-tight">
+                                  {daysLeft}
+                                </span>
+                                <span className="text-sm font-medium opacity-90">
+                                  {daysLeft === 1 ? 'dia' : 'dias'}
+                                </span>
+                              </div>
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/15 font-medium">
+                                {state.countdown.date}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Próxima disciplina do ciclo */}
+                          <div className="lg:col-span-4 rounded-[22px] p-5 bg-sage text-white flex flex-col justify-between gap-3 shadow-[0_10px_24px_rgba(168,107,116,0.18)] border border-white/10">
                             <div className="min-w-0">
-                              <div className="text-[10px] uppercase tracking-widest text-muted font-semibold">Briefing inteligente</div>
-                              <div className="font-serif-title font-bold text-base text-ink truncate">{smartBrief.label}</div>
-                              <div className="text-[11px] text-muted mt-0.5 truncate">
-                                Foco: <strong className="text-sage">{formatStudyMinutes(todayStudyMinutes)}</strong> • {tasksDoneCount}/{state.tasksToday.length} tarefas
+                              <div className="text-[10px] uppercase tracking-[0.14em] opacity-80 font-bold">
+                                Próxima disciplina do ciclo
                               </div>
+                              {nextBlock ? (
+                                <>
+                                  <div className="font-serif-title font-bold text-lg leading-snug truncate mt-1.5">
+                                    {nextBlock.subject}
+                                  </div>
+                                  <div className="text-xs opacity-90 truncate mt-0.5">
+                                    {nextBlock.topic || 'Avançar na ementa'} • {nextBlock.minutes || 50} minutos
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="text-xs opacity-90 mt-1.5 leading-relaxed">
+                                  Nenhum bloco no ciclo ainda. Monte sua fila em Estudos → Ciclo inteligente.
+                                </div>
+                              )}
+                            </div>
+                            <div className="pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab('estudos');
+                                  setStudyTab('ciclo');
+                                }}
+                                className="btn-pill bg-white text-sage font-semibold hover:bg-cream text-xs px-4 shadow-sm"
+                              >
+                                {nextBlock ? 'Abrir ciclo →' : 'Montar ciclo'}
+                              </button>
                             </div>
                           </div>
-                          <div className="space-y-1 pt-2 border-t border-borderSoft/70">
-                            {smartBrief.tips.slice(0, 2).map((tip, idx) => (
-                              <div key={idx} className="text-[11px] text-ink flex items-start gap-2">
-                                <span className="w-1.5 h-1.5 rounded-full bg-sage mt-1.5 shrink-0" />
-                                <span className="line-clamp-2">{tip}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
 
-                        {/* Contagem regressiva */}
-                        <div className="lg:col-span-4 rounded-[20px] p-5 bg-sage text-white flex flex-col justify-between gap-2 shadow-sm">
-                          <div className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
-                            Contagem regressiva
-                          </div>
-                          <div className="font-serif-title font-bold text-base leading-snug truncate">
-                            {state.countdown.title}
-                          </div>
-                          <div className="flex items-baseline justify-between gap-2 pt-1">
-                            <span className="text-3xl font-bold leading-none">
-                              {daysLeft} {daysLeft === 1 ? 'dia' : 'dias'}
-                            </span>
-                            <span className="text-[11px] opacity-80">
-                              Data: {state.countdown.date}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Próxima disciplina do ciclo */}
-                        <div className="lg:col-span-4 rounded-[20px] p-5 bg-sage text-white flex flex-col justify-between gap-3 shadow-sm">
-                          <div className="min-w-0">
-                            <div className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
-                              Próxima disciplina do ciclo
+                          {/* Check-in emocional ao lado de Próxima disciplina */}
+                          <div className="lg:col-span-5 card p-5 flex flex-col justify-between gap-3 bg-white/95 border-borderSoft/90 shadow-[0_4px_18px_rgba(45,43,40,0.03)]">
+                            <div className="space-y-0.5">
+                              <div className="text-[10px] uppercase tracking-[0.14em] text-muted font-bold">Check-in emocional</div>
+                              <div className="text-xs text-ink font-medium">Como você está hoje?</div>
                             </div>
-                            {nextBlock ? (
-                              <>
-                                <div className="font-serif-title font-bold text-lg leading-snug truncate mt-1">
-                                  {nextBlock.subject}
-                                </div>
-                                <div className="text-xs opacity-90 truncate mt-0.5">
-                                  {nextBlock.topic || 'Avançar na ementa'} • {nextBlock.minutes || 50} minutos
-                                </div>
-                              </>
-                            ) : (
-                              <div className="text-xs opacity-90 mt-1">
-                                Nenhum bloco no ciclo ainda. Monte sua fila em Estudos → Ciclo inteligente.
-                              </div>
-                            )}
-                          </div>
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveTab('estudos');
-                                setStudyTab('ciclo');
-                              }}
-                              className="btn-pill bg-white text-sage font-semibold hover:bg-cream text-xs px-4"
-                            >
-                              {nextBlock ? 'Abrir ciclo →' : 'Montar ciclo'}
-                            </button>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              {[
+                                { label: 'Radiante', icon: 'sparkle' },
+                                { label: 'Bem', icon: 'smile' },
+                                { label: 'Neutro', icon: 'meh' },
+                                { label: 'Cansada', icon: 'frown' }
+                              ].map((m) => {
+                                const selected = state.moodToday === m.label;
+                                return (
+                                  <button
+                                    key={m.label}
+                                    type="button"
+                                    onClick={() => setState((prev) => ({ ...prev, moodToday: m.label }))}
+                                    className={`flex flex-col items-center gap-1.5 px-2.5 py-2 rounded-2xl border transition cursor-pointer flex-1 min-w-[64px] ${
+                                      selected
+                                        ? 'bg-cream border-sage/60 shadow-sm'
+                                        : 'bg-transparent border-transparent hover:bg-cream/50'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-9 h-9 rounded-full flex items-center justify-center border transition ${
+                                        selected
+                                          ? 'bg-sage text-white border-sage'
+                                          : 'bg-cream/80 text-muted border-borderSoft'
+                                      }`}
+                                    >
+                                      <Icon name={m.icon} className="w-4 h-4" />
+                                    </span>
+                                    <span className={`text-[11px] font-medium ${selected ? 'text-ink font-bold' : 'text-muted'}`}>
+                                      {m.label}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </>
                     );
                   })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                     {orderedKeys.map((k) => sectionMap[k])}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {activeTab === 'trabalho' && (() => {
+              const workTasks = state.workTasks || [];
+              const workDates = [...(state.workDates || [])].sort((a, b) =>
+                String(a.date || '9999-99-99').localeCompare(String(b.date || '9999-99-99'))
+              );
+              const workPurchases = state.workPurchases || [];
+              const pendingTasks = workTasks.filter((t) => !t.done).length;
+              const pendingPurchases = workPurchases.filter((p) => !p.bought);
+              const pendingTotal = pendingPurchases.reduce((acc, p) => acc + Number(p.price || 0), 0);
+
+              return (
+                <div className="space-y-5">
+                  <div>
+                    <h1 className="font-serif-title text-3xl font-bold">Trabalho</h1>
+                    <p className="text-sm text-muted">Centralize tarefas, prazos, datas importantes e compras profissionais.</p>
+                  </div>
+
+                  {/* Resumo rápido */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="card p-5">
+                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Tarefas pendentes</div>
+                      <div className="text-2xl font-bold text-sage mt-1">{pendingTasks} / {workTasks.length}</div>
+                    </div>
+                    <div className="card p-5">
+                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Datas importantes</div>
+                      <div className="text-2xl font-bold text-ink mt-1">{workDates.length}</div>
+                    </div>
+                    <div className="card p-5">
+                      <div className="text-[11px] uppercase tracking-wider text-muted font-semibold">Compras previstas</div>
+                      <div className="text-2xl font-bold text-blushText mt-1">
+                        R$ {pendingTotal.toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    {/* Tarefas de trabalho */}
+                    <div className="lg:col-span-6 card p-5 space-y-4">
+                      <h2 className="font-serif-title font-bold text-lg">Tarefas de trabalho</h2>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!newWorkTask.title.trim()) return;
+                          setState((p) => ({
+                            ...p,
+                            workTasks: [
+                              {
+                                id: uid(),
+                                title: newWorkTask.title.trim(),
+                                priority: newWorkTask.priority || 'Média',
+                                dueDate: newWorkTask.dueDate || '',
+                                done: false
+                              },
+                              ...(p.workTasks || [])
+                            ]
+                          }));
+                          setNewWorkTask({ title: '', priority: 'Média', dueDate: '' });
+                        }}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+                      >
+                        <input
+                          className="input-soft sm:col-span-6 text-xs"
+                          placeholder="Nova tarefa de trabalho..."
+                          value={newWorkTask.title}
+                          onChange={(e) => setNewWorkTask({ ...newWorkTask, title: e.target.value })}
+                        />
+                        <select
+                          className="input-soft sm:col-span-3 text-xs"
+                          value={newWorkTask.priority}
+                          onChange={(e) => setNewWorkTask({ ...newWorkTask, priority: e.target.value })}
+                        >
+                          <option>Alta</option>
+                          <option>Média</option>
+                          <option>Baixa</option>
+                        </select>
+                        <input
+                          type="date"
+                          className="input-soft sm:col-span-3 text-xs"
+                          value={newWorkTask.dueDate}
+                          onChange={(e) => setNewWorkTask({ ...newWorkTask, dueDate: e.target.value })}
+                        />
+                        <button type="submit" className="btn-sage sm:col-span-12 w-full text-xs">
+                          + Adicionar tarefa
+                        </button>
+                      </form>
+
+                      <div className="space-y-2">
+                        {workTasks.map((t) => (
+                          <div key={t.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
+                            <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(t.done)}
+                                onChange={() =>
+                                  setState((p) => ({
+                                    ...p,
+                                    workTasks: (p.workTasks || []).map((x) =>
+                                      x.id === t.id ? { ...x, done: !x.done } : x
+                                    )
+                                  }))
+                                }
+                                className="w-4 h-4 accent-[#636f68] rounded shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className={`truncate font-medium ${t.done ? 'line-through text-muted' : 'text-ink'}`}>
+                                  {t.title}
+                                </div>
+                                {t.dueDate && (
+                                  <div className="text-[10px] text-muted">
+                                    Prazo: {t.dueDate.split('-').reverse().join('/')}
+                                  </div>
+                                )}
+                              </div>
+                            </label>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                                  t.priority === 'Alta'
+                                    ? 'bg-blush text-blushText'
+                                    : t.priority === 'Média'
+                                      ? 'bg-sageSoft text-sage'
+                                      : 'bg-cream text-muted'
+                                }`}
+                              >
+                                {t.priority || 'Média'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setState((p) => ({
+                                    ...p,
+                                    workTasks: (p.workTasks || []).filter((x) => x.id !== t.id)
+                                  }))
+                                }
+                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                title="Excluir tarefa"
+                              >
+                                <Icon name="trash" className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {workTasks.length === 0 && (
+                          <div className="text-xs text-muted py-4 text-center">Nenhuma tarefa de trabalho registrada ainda.</div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Datas importantes */}
+                    <div className="lg:col-span-6 card p-5 space-y-4">
+                      <h2 className="font-serif-title font-bold text-lg">Datas importantes</h2>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!newWorkDate.title.trim() || !newWorkDate.date) return;
+                          setState((p) => ({
+                            ...p,
+                            workDates: [
+                              ...(p.workDates || []),
+                              {
+                                id: uid(),
+                                title: newWorkDate.title.trim(),
+                                date: newWorkDate.date,
+                                note: newWorkDate.note.trim()
+                              }
+                            ]
+                          }));
+                          setNewWorkDate({ title: '', date: '', note: '' });
+                        }}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+                      >
+                        <input
+                          className="input-soft sm:col-span-5 text-xs"
+                          placeholder="Ex: Reunião, entrega de relatório..."
+                          value={newWorkDate.title}
+                          onChange={(e) => setNewWorkDate({ ...newWorkDate, title: e.target.value })}
+                        />
+                        <input
+                          type="date"
+                          className="input-soft sm:col-span-3 text-xs"
+                          value={newWorkDate.date}
+                          onChange={(e) => setNewWorkDate({ ...newWorkDate, date: e.target.value })}
+                        />
+                        <input
+                          className="input-soft sm:col-span-4 text-xs"
+                          placeholder="Observação (opcional)"
+                          value={newWorkDate.note}
+                          onChange={(e) => setNewWorkDate({ ...newWorkDate, note: e.target.value })}
+                        />
+                        <button type="submit" className="btn-sage sm:col-span-12 w-full text-xs">
+                          + Salvar data importante
+                        </button>
+                      </form>
+
+                      <div className="space-y-2">
+                        {workDates.map((d) => {
+                          const diff = getDaysUntil(d.date);
+                          const badge =
+                            diff === null
+                              ? ''
+                              : diff < 0
+                                ? `Há ${Math.abs(diff)}d`
+                                : diff === 0
+                                  ? 'Hoje'
+                                  : `Em ${diff}d`;
+                          return (
+                            <div key={d.id} className="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-borderSoft bg-cream/40 text-xs">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-ink truncate">{d.title}</div>
+                                <div className="text-[11px] text-muted">
+                                  {String(d.date || '').split('-').reverse().join('/')}
+                                  {d.note ? ` • ${d.note}` : ''}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {badge && (
+                                  <span className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${diff !== null && diff <= 3 ? 'bg-blush text-blushText' : 'bg-sageSoft text-sage'}`}>
+                                    {badge}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setState((p) => ({
+                                      ...p,
+                                      workDates: (p.workDates || []).filter((x) => x.id !== d.id)
+                                    }))
+                                  }
+                                  className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                  title="Excluir data"
+                                >
+                                  <Icon name="trash" className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {workDates.length === 0 && (
+                          <div className="text-xs text-muted py-4 text-center">Nenhuma data importante cadastrada ainda.</div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Compras importantes */}
+                    <div className="lg:col-span-12 card p-5 space-y-4">
+                      <h2 className="font-serif-title font-bold text-lg">Compras importantes de trabalho</h2>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!newWorkPurchase.item.trim()) return;
+                          setState((p) => ({
+                            ...p,
+                            workPurchases: [
+                              {
+                                id: uid(),
+                                item: newWorkPurchase.item.trim(),
+                                price: Number(newWorkPurchase.price || 0),
+                                link: newWorkPurchase.link.trim(),
+                                bought: false
+                              },
+                              ...(p.workPurchases || [])
+                            ]
+                          }));
+                          setNewWorkPurchase({ item: '', price: '', link: '' });
+                        }}
+                        className="grid grid-cols-1 md:grid-cols-12 gap-2.5"
+                      >
+                        <input
+                          className="input-soft md:col-span-4 text-xs"
+                          placeholder="Item, equipamento ou assinatura..."
+                          value={newWorkPurchase.item}
+                          onChange={(e) => setNewWorkPurchase({ ...newWorkPurchase, item: e.target.value })}
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          className="input-soft md:col-span-2 text-xs"
+                          placeholder="Valor (R$)"
+                          value={newWorkPurchase.price}
+                          onChange={(e) => setNewWorkPurchase({ ...newWorkPurchase, price: e.target.value })}
+                        />
+                        <input
+                          className="input-soft md:col-span-4 text-xs"
+                          placeholder="Link do produto/loja (opcional)"
+                          value={newWorkPurchase.link}
+                          onChange={(e) => setNewWorkPurchase({ ...newWorkPurchase, link: e.target.value })}
+                        />
+                        <button type="submit" className="btn-sage md:col-span-2 w-full text-xs">
+                          + Adicionar
+                        </button>
+                      </form>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {workPurchases.map((item) => (
+                          <div key={item.id} className="rounded-xl border border-borderSoft bg-white/80 p-3.5 text-xs flex flex-col justify-between gap-2">
+                            <label className="flex items-start gap-2.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(item.bought)}
+                                onChange={() =>
+                                  setState((p) => ({
+                                    ...p,
+                                    workPurchases: (p.workPurchases || []).map((x) =>
+                                      x.id === item.id ? { ...x, bought: !x.bought } : x
+                                    )
+                                  }))
+                                }
+                                className="mt-0.5 w-4 h-4 accent-[#636f68]"
+                              />
+                              <div className="min-w-0">
+                                <div className={`font-semibold truncate ${item.bought ? 'line-through text-muted' : 'text-ink'}`}>
+                                  {item.item}
+                                </div>
+                                <div className="text-[11px] text-sage font-bold">
+                                  R$ {Number(item.price || 0).toFixed(2)}
+                                </div>
+                              </div>
+                            </label>
+                            <div className="flex items-center justify-between pt-2 border-t border-borderSoft/70">
+                              {item.link ? (
+                                <a href={item.link} target="_blank" rel="noopener noreferrer" className="text-sage font-semibold hover:underline">
+                                  Abrir link ↗
+                                </a>
+                              ) : (
+                                <span className="text-muted text-[10px]">{item.bought ? 'Comprado' : 'Pendente'}</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setState((p) => ({
+                                    ...p,
+                                    workPurchases: (p.workPurchases || []).filter((x) => x.id !== item.id)
+                                  }))
+                                }
+                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                              >
+                                Excluir
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        {workPurchases.length === 0 && (
+                          <div className="text-xs text-muted py-4 text-center col-span-full">Nenhuma compra de trabalho registrada ainda.</div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
@@ -2393,13 +2895,17 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
               const firstDow = new Date(year, month, 1).getDay();
               const daysInMonth = new Date(year, month + 1, 0).getDate();
               const monthLabel = calMonth.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+              const nationalHolidays = getBrazilNationalHolidays(year);
+              const monthHolidays = Object.entries(nationalHolidays)
+                .filter(([iso]) => iso.startsWith(`${year}-${String(month + 1).padStart(2, '0')}-`))
+                .sort(([a], [b]) => a.localeCompare(b));
 
               const cells = [];
               for (let i = 0; i < firstDow; i++) cells.push(null);
               for (let d = 1; d <= daysInMonth; d++) {
                 const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
                 const dayEvents = (state.agenda || []).filter((ev) => ev.date === iso);
-                cells.push({ day: d, iso, count: dayEvents.length });
+                cells.push({ day: d, iso, count: dayEvents.length, holiday: nationalHolidays[iso] || '' });
               }
 
               const filteredEvents = (state.agenda || [])
@@ -2575,6 +3081,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                                 <button
                                   key={c.iso}
                                   type="button"
+                                  title={c.holiday ? `Feriado nacional: ${c.holiday}` : undefined}
                                   onClick={() => {
                                     setSelectedCalDate((prev) => (prev === c.iso ? '' : c.iso));
                                     setNewEvent((prev) => ({ ...prev, date: c.iso }));
@@ -2582,16 +3089,29 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                                   className={`h-10 rounded-lg text-xs flex flex-col items-center justify-center relative cursor-pointer transition ${
                                     selectedCalDate === c.iso
                                       ? 'bg-sage text-white font-bold'
-                                      : 'hover:bg-cream text-ink border border-transparent'
+                                      : c.holiday
+                                        ? 'bg-blush/65 text-blushText font-semibold border border-blushText/30 hover:bg-blush'
+                                        : 'hover:bg-cream text-ink border border-transparent'
                                   }`}
                                 >
                                   <span>{c.day}</span>
-                                  {c.count > 0 && (
-                                    <span
-                                      className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                                        selectedCalDate === c.iso ? 'bg-white' : 'bg-sage'
-                                      }`}
-                                    />
+                                  {(c.count > 0 || c.holiday) && (
+                                    <div className="flex items-center gap-0.5 mt-0.5">
+                                      {c.count > 0 && (
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full ${
+                                            selectedCalDate === c.iso ? 'bg-white' : 'bg-sage'
+                                          }`}
+                                        />
+                                      )}
+                                      {c.holiday && (
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full ${
+                                            selectedCalDate === c.iso ? 'bg-amber-200' : 'bg-blushText'
+                                          }`}
+                                        />
+                                      )}
+                                    </div>
                                   )}
                                 </button>
                               ) : (
@@ -2599,6 +3119,38 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                               )
                             )}
                           </div>
+
+                          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-borderSoft text-[10px] text-muted">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-sage" />Compromisso
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-blushText" />Feriado nacional
+                            </span>
+                          </div>
+
+                          {monthHolidays.length > 0 && (
+                            <div className="space-y-1.5 pt-1">
+                              <div className="text-[10px] uppercase tracking-wider font-bold text-blushText">
+                                Feriados em {monthLabel}
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {monthHolidays.map(([iso, name]) => (
+                                  <button
+                                    key={iso}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedCalDate(iso);
+                                      setNewEvent((prev) => ({ ...prev, date: iso }));
+                                    }}
+                                    className="text-[10px] px-2.5 py-1 rounded-full bg-blush/55 text-blushText font-medium hover:bg-blush transition cursor-pointer"
+                                  >
+                                    {iso.slice(8, 10)}/{iso.slice(5, 7)} — {name}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         <div className="lg:col-span-7 grid grid-cols-1 gap-4">
@@ -2616,6 +3168,13 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                                 {doneItemsCount}/{totalItemsCount} concluídos
                               </span>
                             </div>
+
+                            {nationalHolidays[activeDateIso] && (
+                              <div className="px-3.5 py-2 rounded-xl bg-blush/55 border border-blushText/30 text-blushText text-xs font-semibold flex items-center justify-between gap-2">
+                                <span>Feriado nacional: {nationalHolidays[activeDateIso]}</span>
+                                <span className="text-[10px] uppercase tracking-wider opacity-80">{activeDateLabel}</span>
+                              </div>
+                            )}
 
                             <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                               {activeDateEvents.map((ev) => (
@@ -3856,6 +4415,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                   const safeIndex = blocks.length > 0 ? cycleState.currentIndex % blocks.length : 0;
                   const currentBlock = blocks[safeIndex] || null;
                   const totalCycleMinutes = blocks.reduce((acc, b) => acc + Number(b.minutes || 0), 0);
+                  const cycleProgressPct = blocks.length > 0 ? Math.round((safeIndex / blocks.length) * 100) : 0;
 
                   const contestsList = state.contests || [];
                   const allSubjectsFlat = contestsList.flatMap((c) =>
@@ -4028,6 +4588,19 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/20 text-xs opacity-90">
                             <span>Volta completa: <strong>{formatStudyMinutes(totalCycleMinutes)}</strong></span>
                             <span>Blocos concluídos no total: <strong>{cycleState.totalCompleted || 0}</strong></span>
+                          </div>
+
+                          <div className="space-y-1.5 pt-1">
+                            <div className="flex items-center justify-between text-[11px] opacity-95">
+                              <span className="font-medium">Progresso da volta atual do ciclo</span>
+                              <span className="font-bold">{safeIndex}/{blocks.length} blocos ({cycleProgressPct}%)</span>
+                            </div>
+                            <div className="h-2.5 w-full rounded-full bg-white/25 overflow-hidden">
+                              <div
+                                className="h-full bg-white rounded-full transition-all duration-300"
+                                style={{ width: `${cycleProgressPct}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
                       ) : (
@@ -7520,7 +8093,8 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           { id: 'cocoa', label: 'Cacau / Café', dot: '#785a4a' },
                           { id: 'slate', label: 'Ardósia', dot: '#4a5568' },
                           { id: 'amber', label: 'Mostarda / Areia', dot: '#a47e3b' },
-                          { id: 'eucalyptus', label: 'Eucalipto', dot: '#48786d' }
+                          { id: 'eucalyptus', label: 'Eucalipto', dot: '#48786d' },
+                          { id: 'black', label: 'Preto', dot: '#18181b' }
                         ].map((c) => (
                           <button
                             key={c.id}
