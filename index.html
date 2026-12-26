@@ -816,7 +816,17 @@
       const [pomoSessionLabel, setPomoSessionLabel] = useState('Foco intenso');
       const [pomoSubject, setPomoSubject] = useState('');
       const [pomoTopic, setPomoTopic] = useState('');
+      const [pomoStatus, setPomoStatus] = useState('');
+      const [manualSubject, setManualSubject] = useState('');
       const [manualMinutes, setManualMinutes] = useState('');
+      const pomoEndAtRef = useRef(null);
+      const pomoMetaRef = useRef({
+        minutes: 25,
+        label: 'Foco intenso',
+        subject: '',
+        topic: '',
+        notifEnabled: false
+      });
       const [newPdf, setNewPdf] = useState({ title: '', subject: '', type: 'Edital', url: '', notes: '' });
       const [pdfSearch, setPdfSearch] = useState('');
       const [pdfFilterSubject, setPdfFilterSubject] = useState('Todas');
@@ -825,7 +835,7 @@
       const [newSim, setNewSim] = useState({ name: '', board: '', date: '', totalQuestions: 60, correct: '', timeSpent: '', notes: '' });
       const [newCycleBlock, setNewCycleBlock] = useState({ subject: '', contest: '', topic: '', minutes: 50, focusType: 'Teoria' });
       const [editingContestId, setEditingContestId] = useState(null);
-      const [newFinance, setNewFinance] = useState({ desc: '', amount: '', type: 'expense', category: 'Moradia', date: getLocalDateISO() });
+      const [newFinance, setNewFinance] = useState({ desc: '', amount: '', type: 'expense', category: 'Moradia', date: getLocalDateISO(), dueDate: getLocalDateISO() });
       const [financeMonth, setFinanceMonth] = useState(() => getLocalDateISO().slice(0, 7));
       const [financeYear, setFinanceYear] = useState(() => getLocalDateISO().slice(0, 4));
       const [financeView, setFinanceView] = useState('mensal');
@@ -860,6 +870,7 @@
       const [habitStatusFilter, setHabitStatusFilter] = useState('Todos');
       const [editingHabitId, setEditingHabitId] = useState(null);
       const [evolutionView, setEvolutionView] = useState('mensal');
+      const [evolutionHealthMetric, setEvolutionHealthMetric] = useState('weight');
       const [confirmReset, setConfirmReset] = useState(false);
       const [confirmResetAreas, setConfirmResetAreas] = useState(false);
       const [confirmResetMeasurements, setConfirmResetMeasurements] = useState(false);
@@ -1526,6 +1537,69 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
         pendingExamStages.length
       ]);
 
+      pomoMetaRef.current = {
+        minutes: pomoMinutes,
+        label: pomoSessionLabel,
+        subject: pomoSubject,
+        topic: pomoTopic,
+        notifEnabled: notificationSettings.enabled
+      };
+
+      useEffect(() => {
+        if (!pomoRunning) {
+          pomoEndAtRef.current = null;
+          return;
+        }
+        if (pomoSecondsLeft <= 0) {
+          pomoEndAtRef.current = null;
+          setPomoRunning(false);
+          return;
+        }
+
+        pomoEndAtRef.current = Date.now() + pomoSecondsLeft * 1000;
+
+        const tick = () => {
+          if (!pomoEndAtRef.current) return;
+          const nextLeft = Math.max(0, Math.ceil((pomoEndAtRef.current - Date.now()) / 1000));
+          setPomoSecondsLeft((prev) => (prev === nextLeft ? prev : nextLeft));
+
+          if (nextLeft <= 0) {
+            window.clearInterval(interval);
+            pomoEndAtRef.current = null;
+            setPomoRunning(false);
+
+            const { minutes, label, subject, topic, notifEnabled } = pomoMetaRef.current;
+            const isBreak = String(label || '').toLowerCase().includes('pausa');
+            let feedback = 'Pausa concluída! Hora de voltar ao foco.';
+
+            if (!isBreak) {
+              const minsToAdd = Math.max(1, Number(minutes || 0));
+              const key = subject
+                ? (topic ? `${subject} — ${topic}` : subject)
+                : 'Estudo livre';
+              setState((p) => ({
+                ...p,
+                studyTimeBySubject: {
+                  ...(p.studyTimeBySubject || {}),
+                  [key]: Number((p.studyTimeBySubject || {})[key] || 0) + minsToAdd
+                }
+              }));
+              feedback = `Sessão concluída! +${formatStudyMinutes(minsToAdd)} registrados em "${key}".`;
+            }
+
+            setPomoStatus(feedback);
+            if (notifEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              try {
+                new Notification('Pomodoro concluído', { body: feedback });
+              } catch {}
+            }
+          }
+        };
+
+        const interval = window.setInterval(tick, 250);
+        return () => window.clearInterval(interval);
+      }, [pomoRunning]);
+
       const getCardLayout = (tabKey, cardKey, defaultOrder = 0, defaultSize = 'normal') => {
         const entry = (cardLayouts[tabKey] && cardLayouts[tabKey][cardKey]) || {};
         return {
@@ -1925,7 +1999,17 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                 <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
               </label>
               <div>
-                <div className="font-serif-title font-bold text-sm leading-tight">Meu Planner</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('painel');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="font-serif-title font-bold text-sm leading-tight text-left hover:text-sage transition cursor-pointer"
+                  title="Ir para Meu painel"
+                >
+                  Meu Planner
+                </button>
                 <div className="text-[11px] text-muted">{state.profile.subtitle}</div>
               </div>
             </div>
@@ -1950,7 +2034,17 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                   <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
                 </label>
                 <div>
-                  <div className="font-serif-title font-bold text-[15px] leading-tight">Meu Planner</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('painel');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="font-serif-title font-bold text-[15px] leading-tight text-left hover:text-sage transition cursor-pointer"
+                    title="Ir para Meu painel"
+                  >
+                    Meu Planner
+                  </button>
                   <div className="text-[11px] text-muted mt-0.5">{state.profile.subtitle}</div>
                 </div>
               </div>
@@ -2007,7 +2101,17 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
             {/* Barra superior com contexto da página e personalização de cards */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-7 pb-4 border-b border-borderSoft/80">
               <div className="flex items-center gap-2 text-xs text-muted">
-                <span>Meu Planner</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('painel');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="hover:text-sage hover:underline transition cursor-pointer"
+                  title="Ir para Meu painel"
+                >
+                  Meu Planner
+                </button>
                 <span>/</span>
                 <span className="font-semibold text-ink">
                   {(NAV_ITEMS.find((n) => n.id === activeTab) || {}).label || 'Meu painel'}
@@ -3995,11 +4099,10 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
               const maxTimeEntry = timeEntriesTop.length ? Math.max(1, ...timeEntriesTop.map(([, v]) => Number(v || 0))) : 1;
               const pomoTotalSec = Math.max(1, pomoMinutes * 60);
               const pomoProgress = Math.max(0, Math.min(1, 1 - pomoSecondsLeft / pomoTotalSec));
-              const pomoRadius = 46;
+              const pomoRadius = 52;
               const pomoCirc = 2 * Math.PI * pomoRadius;
               const pomoOffset = pomoCirc - pomoProgress * pomoCirc;
-              const selectedPomoSubjObj = allSubjectsForStudy.find((s) => s.key === pomoSubject || s.name === pomoSubject);
-              const availablePomoTopics = selectedPomoSubjObj ? selectedPomoSubjObj.topics : [];
+              const isPomoBreak = String(pomoSessionLabel || '').toLowerCase().includes('pausa');
               const cycleBlocksAll = Array.isArray(state.studyCycle?.blocks) ? state.studyCycle.blocks : [];
               const cycleDoneCount = cycleBlocksAll.length ? (Number(state.studyCycle?.currentIndex || 0) % cycleBlocksAll.length) : 0;
               const nextExamContest = [...(state.contests || [])]
@@ -4015,7 +4118,18 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                 .slice(0, 4);
 
               const handleSavePomoSession = () => {
-                const elapsedMin = Math.max(1, Math.round((pomoTotalSec - pomoSecondsLeft) / 60) || pomoMinutes);
+                if (isPomoBreak) {
+                  setPomoStatus('Sessões de pausa não são contabilizadas como estudo.');
+                  return;
+                }
+                if (pomoSecondsLeft <= 0) {
+                  setPomoStatus('Esta sessão já foi concluída e registrada automaticamente.');
+                  return;
+                }
+                const elapsedSec = Math.max(0, pomoTotalSec - pomoSecondsLeft);
+                const elapsedMin = elapsedSec === 0
+                  ? Math.max(1, Number(pomoMinutes || 0))
+                  : Math.max(1, Math.round(elapsedSec / 60));
                 const key = pomoSubject
                   ? (pomoTopic ? `${pomoSubject} — ${pomoTopic}` : pomoSubject)
                   : 'Estudo livre';
@@ -4026,8 +4140,10 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     [key]: Number((p.studyTimeBySubject || {})[key] || 0) + elapsedMin
                   }
                 }));
+                pomoEndAtRef.current = null;
                 setPomoRunning(false);
                 setPomoSecondsLeft(pomoMinutes * 60);
+                setPomoStatus(`+${formatStudyMinutes(elapsedMin)} registrados em "${key}".`);
               };
 
               return (
@@ -5195,6 +5311,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                     setPomoSecondsLeft(Number(block.minutes || 50) * 60);
                     setPomoSessionLabel(block.focusType || 'Foco intenso');
                     setPomoRunning(false);
+                    setPomoStatus('');
                     setStudyTab('foco');
                   };
 
@@ -5920,7 +6037,34 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <div className="lg:col-span-5 card p-6 flex flex-col items-center justify-center text-center space-y-4">
                       <div className="text-xs uppercase tracking-widest text-muted font-semibold">{pomoSessionLabel}</div>
-                      <div className="text-5xl font-bold tracking-tight text-sage">{formatTimer(pomoSecondsLeft)}</div>
+                      <div className="relative flex items-center justify-center w-44 h-44">
+                        <svg className="w-44 h-44 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r={pomoRadius}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="7"
+                            className="text-cream"
+                          />
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r={pomoRadius}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                            strokeDasharray={pomoCirc}
+                            strokeDashoffset={pomoOffset}
+                            className="text-sage transition-all duration-300"
+                          />
+                        </svg>
+                        <div className="absolute inset-0 flex items-center justify-center text-4xl font-bold tracking-tight text-sage tabular-nums">
+                          {formatTimer(pomoSecondsLeft)}
+                        </div>
+                      </div>
                       <div className="flex flex-wrap justify-center gap-2">
                         {[
                           [25, 'Foco intenso'],
@@ -5936,6 +6080,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                               setPomoMinutes(min);
                               setPomoSecondsLeft(min * 60);
                               setPomoSessionLabel(label);
+                              setPomoStatus('');
                             }}
                             className={`btn-pill text-xs ${pomoMinutes === min && pomoSessionLabel === label ? 'bg-sage text-white' : 'bg-cream text-ink'}`}
                           >
@@ -5981,8 +6126,22 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           </select>
                         </label>
                       </div>
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => setPomoRunning((v) => !v)} className="btn-sage px-6">
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPomoStatus('');
+                            if (pomoRunning) {
+                              setPomoRunning(false);
+                            } else {
+                              if (pomoSecondsLeft <= 0) {
+                                setPomoSecondsLeft(pomoMinutes * 60);
+                              }
+                              setPomoRunning(true);
+                            }
+                          }}
+                          className="btn-sage px-6"
+                        >
                           {pomoRunning ? 'Pausar' : 'Iniciar'}
                         </button>
                         <button
@@ -5990,12 +6149,33 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                           onClick={() => {
                             setPomoRunning(false);
                             setPomoSecondsLeft(pomoMinutes * 60);
+                            setPomoStatus('');
                           }}
                           className="btn-pill bg-cream text-ink"
                         >
                           Zerar
                         </button>
+                        <button
+                          type="button"
+                          onClick={handleSavePomoSession}
+                          disabled={isPomoBreak || pomoSecondsLeft <= 0}
+                          title={
+                            isPomoBreak
+                              ? 'Pausas não são contabilizadas como tempo de estudo'
+                              : pomoSecondsLeft <= 0
+                                ? 'Sessão já concluída e salva automaticamente'
+                                : 'Registrar tempo da sessão'
+                          }
+                          className="btn-pill bg-sageSoft text-sage font-semibold disabled:opacity-40"
+                        >
+                          Salvar sessão
+                        </button>
                       </div>
+                      {pomoStatus && (
+                        <div className="text-xs font-medium text-sage bg-sageSoft/70 border border-borderSoft rounded-xl px-3 py-1.5">
+                          {pomoStatus}
+                        </div>
+                      )}
                     </div>
 
                     <div className="lg:col-span-7 card p-6 space-y-4">
@@ -6004,8 +6184,8 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                         onSubmit={(e) => {
                           e.preventDefault();
                           const mins = Number(manualMinutes || 0);
-                          if (!mins || !pomoSubject.trim()) return;
-                          const key = pomoTopic ? `${pomoSubject.trim()} — ${pomoTopic}` : pomoSubject.trim();
+                          if (!mins || !manualSubject.trim()) return;
+                          const key = manualSubject.trim();
                           setState((p) => ({
                             ...p,
                             studyTimeBySubject: {
@@ -6013,11 +6193,12 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                               [key]: Number((p.studyTimeBySubject || {})[key] || 0) + mins
                             }
                           }));
+                          setManualSubject('');
                           setManualMinutes('');
                         }}
                         className="flex flex-wrap gap-2"
                       >
-                        <input className="input-soft flex-1 min-w-[160px]" placeholder="Disciplina..." value={pomoSubject} onChange={(e) => setPomoSubject(e.target.value)} />
+                        <input className="input-soft flex-1 min-w-[160px]" placeholder="Disciplina..." value={manualSubject} onChange={(e) => setManualSubject(e.target.value)} />
                         <input type="number" min="1" className="input-soft w-28" placeholder="Minutos" value={manualMinutes} onChange={(e) => setManualMinutes(e.target.value)} />
                         <button type="submit" className="btn-sage">+ Registrar</button>
                       </form>
@@ -6347,7 +6528,7 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                                 ].slice(-24)
                               : prevFatHistory;
                             updateHealth({ healthHistory: nextHistory, bodyFatHistory: nextFatHistory });
-                            setHealthSaveFeedback(`Medidas salvas em ${entryDate.split('-').reverse().join('/')} às ${snapshot.savedAt}.`);
+                            setHealthSaveFeedback(`Medidas salvas em ${entryDate.split('-').reverse().join('/')} às ${snapshot.savedAt} — gráfico disponível em Minha evolução.`);
                           }}
                           className="btn-sage py-1.5 px-4 text-xs inline-flex items-center gap-1.5 shadow-sm"
                         >
@@ -6402,65 +6583,6 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                         </label>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Histórico de registros de saúde */}
-                  <div className="card p-5 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-sage shrink-0">
-                          <rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2h6v4H9z"/><path d="M12 15.5s-3-1.8-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.8-3 3.6-3 3.6Z"/>
-                        </svg>
-                        <div>
-                          <h2 className="font-serif-title font-bold text-base leading-tight">Histórico de registros de saúde</h2>
-                          <p className="text-xs text-muted">Snapshots salvos das suas medidas, hidratação e sono.</p>
-                        </div>
-                      </div>
-                      <span className="text-xs font-semibold px-3 py-1 rounded-full bg-sageSoft text-sage">
-                        {(h.healthHistory || []).length} registro(s)
-                      </span>
-                    </div>
-
-                    {(h.healthHistory || []).length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-borderSoft bg-cream/35 px-4 py-4 flex items-center justify-center gap-2.5 text-xs text-muted text-center">
-                        <span className="w-6 h-6 rounded-full border border-sage/50 text-sage flex items-center justify-center text-sm font-bold shrink-0">+</span>
-                        <span>
-                          Nenhum registro salvo ainda. Clique em <strong className="text-ink">Salvar medidas</strong> acima para criar o primeiro snapshot.
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {(h.healthHistory || []).map((rec) => (
-                          <div key={rec.id || `${rec.date}-${rec.savedAt}`} className="rounded-xl border border-borderSoft bg-cream/40 p-3.5 text-xs space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-ink">
-                                {String(rec.date || '').split('-').reverse().join('/')} {rec.savedAt ? `• ${rec.savedAt}` : ''}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateHealth({
-                                    healthHistory: (h.healthHistory || []).filter((item) => item.id !== rec.id)
-                                  })
-                                }
-                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                title="Excluir registro"
-                              >
-                                ×
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-muted">
-                              <span>Peso: <strong className="text-ink">{rec.weight !== '' ? `${rec.weight} kg` : '—'}</strong></span>
-                              <span>% Gordura: <strong className="text-sage">{rec.bodyFat !== '' ? `${rec.bodyFat}%` : '—'}</strong></span>
-                              <span>Cintura: <strong className="text-ink">{rec.waist !== '' ? `${rec.waist} cm` : '—'}</strong></span>
-                              <span>Quadril: <strong className="text-ink">{rec.hip !== '' ? `${rec.hip} cm` : '—'}</strong></span>
-                              <span>Água: <strong className="text-ink">{Number(rec.water || 0).toFixed(1)}L</strong></span>
-                              <span>Sono: <strong className="text-ink">{Number(rec.sleep || 0).toFixed(1)}h</strong></span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
 
                   {/* 5 Fichas de treino lado a lado */}
@@ -6745,10 +6867,17 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                 }, {});
               const categoryEntries = Object.entries(expenseByCategory).sort((a, b) => b[1] - a[1]);
 
+              const overdueCount = filteredFinances.filter((f) => {
+                if (f.paid) return false;
+                const d = getDaysUntil(f.dueDate || f.date || '');
+                return d !== null && d < 0;
+              }).length;
+
               const handleAddFinance = (e) => {
                 e.preventDefault();
                 const amt = Number(String(newFinance.amount || '').replace(',', '.'));
                 if (!newFinance.desc.trim() || !amt || amt <= 0) return;
+                const entryDate = newFinance.date || todayIso;
                 setState((p) => ({
                   ...p,
                   finances: [
@@ -6758,12 +6887,32 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                       amount: amt,
                       type: newFinance.type || 'expense',
                       category: newFinance.category || 'Outros',
-                      date: newFinance.date || todayIso
+                      date: entryDate,
+                      dueDate: newFinance.dueDate || entryDate,
+                      paid: false
                     },
                     ...(p.finances || [])
                   ]
                 }));
                 setNewFinance((prev) => ({ ...prev, desc: '', amount: '' }));
+              };
+
+              const handleToggleFinancePaid = (id) => {
+                setState((p) => ({
+                  ...p,
+                  finances: (p.finances || []).map((x) =>
+                    x.id === id ? { ...x, paid: !x.paid } : x
+                  )
+                }));
+              };
+
+              const handleUpdateFinanceDueDate = (id, nextDueDate) => {
+                setState((p) => ({
+                  ...p,
+                  finances: (p.finances || []).map((x) =>
+                    x.id === id ? { ...x, dueDate: nextDueDate } : x
+                  )
+                }));
               };
 
               const handleAddNextMonthPlan = (e) => {
@@ -6780,7 +6929,9 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                       type: newNextMonthPlan.type || 'expense',
                       category: newNextMonthPlan.category || 'Outros',
                       date: `${nextMonthKey}-01`,
-                      planned: true
+                      dueDate: `${nextMonthKey}-01`,
+                      planned: true,
+                      paid: false
                     },
                     ...(p.finances || [])
                   ]
@@ -6994,102 +7145,204 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                   </div>
 
                   {/* Novo lançamento */}
-                  <form onSubmit={handleAddFinance} className="card p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                    <input
-                      className="input-soft md:col-span-3 text-xs"
-                      placeholder="Descrição (ex: Mercado, Salário...)"
-                      value={newFinance.desc}
-                      onChange={(e) => setNewFinance({ ...newFinance, desc: e.target.value })}
-                    />
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="input-soft md:col-span-2 text-xs"
-                      placeholder="Valor (R$)"
-                      value={newFinance.amount}
-                      onChange={(e) => setNewFinance({ ...newFinance, amount: e.target.value })}
-                    />
-                    <select
-                      className="input-soft md:col-span-2 text-xs"
-                      value={newFinance.type}
-                      onChange={(e) => setNewFinance({ ...newFinance, type: e.target.value })}
-                    >
-                      <option value="expense">Saída</option>
-                      <option value="income">Entrada</option>
-                    </select>
-                    <select
-                      className="input-soft md:col-span-2 text-xs"
-                      value={newFinance.category}
-                      onChange={(e) => setNewFinance({ ...newFinance, category: e.target.value })}
-                    >
-                      <option>Moradia</option>
-                      <option>Alimentação</option>
-                      <option>Estudos</option>
-                      <option>Saúde</option>
-                      <option>Lazer</option>
-                      <option>Transporte</option>
-                      <option>Renda</option>
-                      <option>Outros</option>
-                    </select>
-                    <input
-                      type="date"
-                      className="input-soft md:col-span-2 text-xs"
-                      value={newFinance.date}
-                      onChange={(e) => setNewFinance({ ...newFinance, date: e.target.value })}
-                    />
-                    <button type="submit" className="btn-sage md:col-span-1 w-full text-xs py-2">
-                      + Add
+                  <form onSubmit={handleAddFinance} className="card p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <label className="md:col-span-4 block text-[11px] font-semibold text-muted">
+                      Descrição
+                      <input
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        placeholder="Ex: Mercado, Aluguel, Salário..."
+                        value={newFinance.desc}
+                        onChange={(e) => setNewFinance({ ...newFinance, desc: e.target.value })}
+                      />
+                    </label>
+                    <label className="md:col-span-2 block text-[11px] font-semibold text-muted">
+                      Valor (R$)
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        placeholder="0,00"
+                        value={newFinance.amount}
+                        onChange={(e) => setNewFinance({ ...newFinance, amount: e.target.value })}
+                      />
+                    </label>
+                    <label className="md:col-span-2 block text-[11px] font-semibold text-muted">
+                      Tipo
+                      <select
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        value={newFinance.type}
+                        onChange={(e) => setNewFinance({ ...newFinance, type: e.target.value })}
+                      >
+                        <option value="expense">Saída</option>
+                        <option value="income">Entrada</option>
+                      </select>
+                    </label>
+                    <label className="md:col-span-4 block text-[11px] font-semibold text-muted">
+                      Categoria
+                      <select
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        value={newFinance.category}
+                        onChange={(e) => setNewFinance({ ...newFinance, category: e.target.value })}
+                      >
+                        <option>Moradia</option>
+                        <option>Alimentação</option>
+                        <option>Estudos</option>
+                        <option>Saúde</option>
+                        <option>Lazer</option>
+                        <option>Transporte</option>
+                        <option>Renda</option>
+                        <option>Outros</option>
+                      </select>
+                    </label>
+                    <label className="md:col-span-4 block text-[11px] font-semibold text-muted">
+                      Data do lançamento
+                      <input
+                        type="date"
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        value={newFinance.date}
+                        onChange={(e) => setNewFinance({ ...newFinance, date: e.target.value })}
+                      />
+                    </label>
+                    <label className="md:col-span-4 block text-[11px] font-semibold text-muted">
+                      Data de vencimento
+                      <input
+                        type="date"
+                        className="input-soft mt-1 text-xs font-normal text-ink"
+                        value={newFinance.dueDate}
+                        onChange={(e) => setNewFinance({ ...newFinance, dueDate: e.target.value })}
+                      />
+                    </label>
+                    <button type="submit" className="btn-sage md:col-span-4 w-full text-xs py-2.5">
+                      + Adicionar lançamento
                     </button>
                   </form>
 
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     {/* Lista de lançamentos */}
                     <div className="lg:col-span-8 card p-5 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="font-serif-title font-bold text-lg">Lançamentos</h2>
-                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">
-                          {filteredFinances.length} registro(s)
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {overdueCount > 0 && (
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#f9e4e2] text-[#b5483e] border border-[#e6b8b3]">
+                              {overdueCount} em atraso
+                            </span>
+                          )}
+                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">
+                            {filteredFinances.length} registro(s)
+                          </span>
+                        </div>
                       </div>
 
                       <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                        {filteredFinances.map((f) => (
-                          <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-borderSoft bg-white/80 text-xs">
-                            <div className="min-w-0 flex-1">
-                              <div className="font-semibold text-ink truncate">
-                                {f.desc}
-                                {f.planned && (
-                                  <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-cream text-muted font-medium">
-                                    Planejado
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-muted">
-                                {f.category || 'Geral'}
-                                {f.date ? ` • ${String(f.date).split('-').reverse().join('/')}` : ''}
+                        {filteredFinances.map((f) => {
+                          const isPaid = Boolean(f.paid);
+                          const isIncome = f.type === 'income';
+                          const effectiveDueDate = f.dueDate || f.date || '';
+                          const dueDiff = effectiveDueDate ? getDaysUntil(effectiveDueDate) : null;
+                          const isOverdue = !isPaid && dueDiff !== null && dueDiff < 0;
+                          const isDueToday = !isPaid && dueDiff === 0;
+                          const paidLabel = isIncome ? 'Recebido' : 'Pago';
+                          const dueDateText = effectiveDueDate
+                            ? String(effectiveDueDate).split('-').reverse().join('/')
+                            : '';
+
+                          return (
+                            <div
+                              key={f.id}
+                              className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs transition ${
+                                isOverdue
+                                  ? 'border-[#e0a8a2] bg-[#fdf4f3]'
+                                  : isPaid
+                                    ? 'border-borderSoft/80 bg-cream/35'
+                                    : 'border-borderSoft bg-white/80'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={`font-semibold truncate ${isPaid ? 'text-muted line-through' : 'text-ink'}`}>
+                                      {f.desc}
+                                    </span>
+                                    {f.planned && (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-muted font-medium">
+                                        Planejado
+                                      </span>
+                                    )}
+                                    {isPaid ? (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#e6f0ea] text-[#3f6a52] font-semibold">
+                                        {paidLabel}
+                                      </span>
+                                    ) : isOverdue ? (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f9e4e2] text-[#b5483e] font-semibold">
+                                        Em atraso ({Math.abs(dueDiff)}d)
+                                      </span>
+                                    ) : isDueToday ? (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#fbf1df] text-[#9a6b1e] font-semibold">
+                                        Vence hoje
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-cream text-muted font-medium">
+                                        Pendente
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
+                                    <span>{f.category || 'Geral'}</span>
+                                    {f.date && <span>• Lanç.: {String(f.date).split('-').reverse().join('/')}</span>}
+                                    <label
+                                      className={`inline-flex items-center gap-1 ${
+                                        isOverdue ? 'text-[#b5483e] font-semibold' : ''
+                                      }`}
+                                      title={dueDateText ? `Vencimento: ${dueDateText}` : 'Definir data de vencimento'}
+                                    >
+                                      <span>• Venc.:</span>
+                                      <input
+                                        type="date"
+                                        value={effectiveDueDate}
+                                        onChange={(e) => handleUpdateFinanceDueDate(f.id, e.target.value)}
+                                        className={`px-1.5 py-0.5 rounded-md border text-[11px] bg-white/90 focus:outline-none ${
+                                          isOverdue
+                                            ? 'border-[#d99189] text-[#b5483e] font-semibold'
+                                            : 'border-borderSoft text-ink'
+                                        }`}
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className={`font-bold ${isPaid ? 'opacity-70' : ''} ${isIncome ? 'text-sage' : 'text-blushText'}`}>
+                                  {isIncome ? '+' : '-'} {formatBRL(f.amount)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleFinancePaid(f.id)}
+                                  className={`px-2 py-1 rounded-lg border text-[10px] font-semibold transition cursor-pointer ${
+                                    isPaid
+                                      ? 'border-[#b9d4c4] bg-[#e6f0ea] text-[#3f6a52] hover:bg-[#d7e8de]'
+                                      : 'border-borderSoft bg-white text-ink hover:bg-cream'
+                                  }`}
+                                  title={isPaid ? `Desmarcar como ${paidLabel.toLowerCase()}` : `Marcar como ${paidLabel.toLowerCase()}`}
+                                >
+                                  {isPaid ? `✓ ${paidLabel}` : `Marcar ${paidLabel.toLowerCase()}`}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setState((p) => ({
+                                      ...p,
+                                      finances: (p.finances || []).filter((x) => x.id !== f.id)
+                                    }))
+                                  }
+                                  className="text-[#b56b60] hover:text-red-700 cursor-pointer"
+                                  title="Excluir lançamento"
+                                >
+                                  <Icon name="trash" className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             </div>
-                            <div className="flex items-center gap-3 shrink-0">
-                              <span className={`font-bold ${f.type === 'income' ? 'text-sage' : 'text-blushText'}`}>
-                                {f.type === 'income' ? '+' : '-'} {formatBRL(f.amount)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setState((p) => ({
-                                    ...p,
-                                    finances: (p.finances || []).filter((x) => x.id !== f.id)
-                                  }))
-                                }
-                                className="text-[#b56b60] hover:text-red-700 cursor-pointer"
-                                title="Excluir lançamento"
-                              >
-                                <Icon name="trash" className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                         {filteredFinances.length === 0 && (
                           <div className="text-xs text-muted py-6 text-center">
                             Nenhum lançamento encontrado para este período.
@@ -9018,6 +9271,297 @@ Responda sempre com um resumo curto em português no campo "summary" e as açõe
                       </div>
                     </div>
                   </div>
+
+                  {/* Linha 4: Histórico de registros de saúde em gráfico */}
+                  {(() => {
+                    const rawHealthHistory = Array.isArray(hState.healthHistory) ? hState.healthHistory : [];
+                    const chronoHistory = [...rawHealthHistory].reverse();
+                    const healthMetrics = [
+                      { key: 'weight', label: 'Peso', unit: 'kg', color: '#636f68' },
+                      { key: 'bodyFat', label: '% Gordura', unit: '%', color: '#a86b74' },
+                      { key: 'waist', label: 'Cintura', unit: 'cm', color: '#b88b5a' },
+                      { key: 'hip', label: 'Quadril', unit: 'cm', color: '#9c5b52' },
+                      { key: 'water', label: 'Água', unit: 'L', color: '#4d6f82' },
+                      { key: 'sleep', label: 'Sono', unit: 'h', color: '#6e6899' }
+                    ];
+                    const activeMetric = healthMetrics.find((m) => m.key === evolutionHealthMetric) || healthMetrics[0];
+                    const metricSeries = chronoHistory
+                      .map((rec) => {
+                        const rawVal = rec[activeMetric.key];
+                        if (rawVal === '' || rawVal === null || rawVal === undefined) return null;
+                        const num = Number(rawVal);
+                        if (Number.isNaN(num)) return null;
+                        return {
+                          id: rec.id,
+                          date: rec.date || '',
+                          savedAt: rec.savedAt || '',
+                          value: num
+                        };
+                      })
+                      .filter(Boolean);
+
+                    const fmtVal = (v) => `${Number(v).toFixed(1).replace(/\.0$/, '')} ${activeMetric.unit}`;
+                    const fmtShortDate = (iso) => {
+                      const parts = String(iso || '').split('-');
+                      return parts.length === 3 ? `${parts[2]}/${parts[1]}` : (iso || '');
+                    };
+
+                    const chartW = 760;
+                    const chartH = 210;
+                    const padL = 48;
+                    const padR = 24;
+                    const padT = 22;
+                    const padB = 34;
+
+                    let minV = 0;
+                    let maxV = 10;
+                    let chartPts = [];
+                    let polylineStr = '';
+                    let areaStr = '';
+                    let firstPt = null;
+                    let lastPt = null;
+                    let deltaVal = 0;
+
+                    if (metricSeries.length > 0) {
+                      const vals = metricSeries.map((pt) => pt.value);
+                      const rawMin = Math.min(...vals);
+                      const rawMax = Math.max(...vals);
+                      const span = rawMax - rawMin;
+                      const margin = span === 0 ? Math.max(0.5, Math.abs(rawMax) * 0.1 || 1) : span * 0.2;
+                      minV = Math.max(0, rawMin - margin);
+                      maxV = rawMax + margin;
+                      if (maxV <= minV) maxV = minV + 1;
+
+                      chartPts = metricSeries.map((pt, i) => {
+                        const x = metricSeries.length === 1
+                          ? padL + (chartW - padL - padR) / 2
+                          : padL + (i / (metricSeries.length - 1)) * (chartW - padL - padR);
+                        const ratio = (pt.value - minV) / (maxV - minV);
+                        const y = chartH - padB - ratio * (chartH - padT - padB);
+                        return { ...pt, x, y };
+                      });
+
+                      polylineStr = chartPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+                      areaStr = chartPts.length > 1
+                        ? `${polylineStr} ${chartPts[chartPts.length - 1].x.toFixed(1)},${chartH - padB} ${chartPts[0].x.toFixed(1)},${chartH - padB}`
+                        : '';
+                      firstPt = chartPts[0];
+                      lastPt = chartPts[chartPts.length - 1];
+                      deltaVal = Number((lastPt.value - firstPt.value).toFixed(1));
+                    }
+
+                    const yTicks = [0, 0.5, 1].map((t) => ({
+                      y: chartH - padB - t * (chartH - padT - padB),
+                      val: minV + t * (maxV - minV)
+                    }));
+                    const maxXLabels = 8;
+                    const xStep = chartPts.length > maxXLabels ? Math.ceil(chartPts.length / maxXLabels) : 1;
+
+                    return (
+                      <div className="card p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-sage shrink-0">
+                              <rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 2h6v4H9z"/><path d="M12 15.5s-3-1.8-3-3.6a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.8-3 3.6-3 3.6Z"/>
+                            </svg>
+                            <div>
+                              <h2 className="font-serif-title font-bold text-base leading-tight">Histórico de registros de saúde</h2>
+                              <p className="text-xs text-muted">Evolução em gráfico das medidas, hidratação e sono salvos em Saúde e treinos.</p>
+                            </div>
+                          </div>
+                          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-sageSoft text-sage">
+                            {rawHealthHistory.length} registro(s)
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {healthMetrics.map((m) => {
+                            const selected = m.key === activeMetric.key;
+                            return (
+                              <button
+                                key={m.key}
+                                type="button"
+                                onClick={() => setEvolutionHealthMetric(m.key)}
+                                className={`btn-pill text-xs py-1 px-3 transition cursor-pointer ${
+                                  selected
+                                    ? 'text-white shadow-sm'
+                                    : 'bg-cream text-ink hover:bg-sageSoft/70'
+                                }`}
+                                style={selected ? { backgroundColor: m.color } : undefined}
+                              >
+                                {m.label} ({m.unit})
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {rawHealthHistory.length === 0 ? (
+                          <div className="rounded-2xl border border-dashed border-borderSoft bg-cream/35 px-4 py-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-muted text-center">
+                            <span>
+                              Nenhum registro de saúde salvo ainda. Vá em <strong className="text-ink">Saúde e treinos</strong> e clique em <strong className="text-ink">Salvar medidas</strong> para acompanhar o gráfico aqui.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('saude')}
+                              className="btn-sage py-1.5 px-3.5 text-xs shrink-0"
+                            >
+                              Ir para Saúde e treinos
+                            </button>
+                          </div>
+                        ) : metricSeries.length === 0 ? (
+                          <div className="rounded-2xl border border-dashed border-borderSoft bg-cream/35 px-4 py-6 text-xs text-muted text-center">
+                            Os registros salvos ainda não possuem valores preenchidos para <strong className="text-ink">{activeMetric.label}</strong>.
+                          </div>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                              <div className="rounded-xl bg-cream/55 border border-borderSoft/70 px-3.5 py-2.5">
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">Primeiro registro</div>
+                                <div className="text-sm font-bold text-ink mt-0.5">{fmtVal(firstPt.value)}</div>
+                                <div className="text-[11px] text-muted">{String(firstPt.date || '').split('-').reverse().join('/')}</div>
+                              </div>
+                              <div className="rounded-xl bg-cream/55 border border-borderSoft/70 px-3.5 py-2.5">
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">Último registro</div>
+                                <div className="text-sm font-bold mt-0.5" style={{ color: activeMetric.color }}>{fmtVal(lastPt.value)}</div>
+                                <div className="text-[11px] text-muted">
+                                  {String(lastPt.date || '').split('-').reverse().join('/')}{lastPt.savedAt ? ` • ${lastPt.savedAt}` : ''}
+                                </div>
+                              </div>
+                              <div className="rounded-xl bg-cream/55 border border-borderSoft/70 px-3.5 py-2.5">
+                                <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">Variação</div>
+                                <div className="text-sm font-bold text-ink mt-0.5">
+                                  {deltaVal > 0 ? `+${deltaVal}` : deltaVal} {activeMetric.unit}
+                                </div>
+                                <div className="text-[11px] text-muted">{metricSeries.length} ponto(s) no gráfico</div>
+                              </div>
+                            </div>
+
+                            <div className="w-full overflow-x-auto">
+                              <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full min-w-[460px] h-52" role="img" aria-label={`Gráfico de evolução de ${activeMetric.label}`}>
+                                {yTicks.map((tick, idx) => (
+                                  <g key={idx}>
+                                    <line
+                                      x1={padL}
+                                      x2={chartW - padR}
+                                      y1={tick.y}
+                                      y2={tick.y}
+                                      stroke="#e8e2d8"
+                                      strokeDasharray={idx === 0 ? undefined : '4 4'}
+                                      strokeWidth="1"
+                                    />
+                                    <text
+                                      x={padL - 8}
+                                      y={tick.y + 3.5}
+                                      textAnchor="end"
+                                      fontSize="10"
+                                      fill="#7a746c"
+                                    >
+                                      {tick.val.toFixed(1).replace(/\.0$/, '')}
+                                    </text>
+                                  </g>
+                                ))}
+
+                                {areaStr && (
+                                  <polygon
+                                    points={areaStr}
+                                    fill={activeMetric.color}
+                                    fillOpacity="0.14"
+                                  />
+                                )}
+                                {polylineStr && chartPts.length > 1 && (
+                                  <polyline
+                                    fill="none"
+                                    stroke={activeMetric.color}
+                                    strokeWidth="2.5"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    points={polylineStr}
+                                  />
+                                )}
+
+                                {chartPts.map((pt, i) => {
+                                  const showLabel = i === 0 || i === chartPts.length - 1 || i % xStep === 0;
+                                  return (
+                                    <g key={pt.id || `${pt.date}-${i}`}>
+                                      <circle
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r="4.5"
+                                        fill="#ffffff"
+                                        stroke={activeMetric.color}
+                                        strokeWidth="2.5"
+                                      >
+                                        <title>{`${String(pt.date || '').split('-').reverse().join('/')}${pt.savedAt ? ` ${pt.savedAt}` : ''}: ${fmtVal(pt.value)}`}</title>
+                                      </circle>
+                                      {chartPts.length <= 10 && (
+                                        <text
+                                          x={pt.x}
+                                          y={pt.y - 10}
+                                          textAnchor="middle"
+                                          fontSize="10"
+                                          fontWeight="600"
+                                          fill={activeMetric.color}
+                                        >
+                                          {pt.value.toFixed(1).replace(/\.0$/, '')}
+                                        </text>
+                                      )}
+                                      {showLabel && (
+                                        <text
+                                          x={pt.x}
+                                          y={chartH - 12}
+                                          textAnchor="middle"
+                                          fontSize="10"
+                                          fill="#7a746c"
+                                        >
+                                          {fmtShortDate(pt.date)}
+                                        </text>
+                                      )}
+                                    </g>
+                                  );
+                                })}
+                              </svg>
+                            </div>
+                          </>
+                        )}
+
+                        {rawHealthHistory.length > 0 && (
+                          <details className="pt-1 border-t border-borderSoft/70">
+                            <summary className="text-[11px] font-semibold text-muted hover:text-ink cursor-pointer select-none py-1">
+                              Gerenciar registros salvos ({rawHealthHistory.length})
+                            </summary>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {rawHealthHistory.map((rec) => (
+                                <div
+                                  key={rec.id || `${rec.date}-${rec.savedAt}`}
+                                  className="inline-flex items-center gap-2 rounded-full border border-borderSoft bg-cream/40 px-3 py-1 text-[11px] text-ink"
+                                >
+                                  <span>
+                                    {String(rec.date || '').split('-').reverse().join('/')}{rec.savedAt ? ` • ${rec.savedAt}` : ''}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setState((p) => ({
+                                        ...p,
+                                        health: {
+                                          ...(p.health || DEFAULT_STATE.health),
+                                          healthHistory: ((p.health && p.health.healthHistory) || []).filter((item) => item.id !== rec.id)
+                                        }
+                                      }))
+                                    }
+                                    className="text-[#b56b60] hover:text-red-700 cursor-pointer font-bold"
+                                    title="Excluir registro"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })()}
